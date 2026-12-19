@@ -1,0 +1,25 @@
+{
+  "global": {
+    "f12": "layout.switch:tasks"
+  },
+  "layout:tasks": {
+    "alt-escape": "tasks.menu",
+    "f1": "tasks.group1",
+    "f2": "tasks.group2",
+    "f3": "tasks.group3",
+    "f4": "tasks.group4",
+    "f5": "tasks.group5",
+    "f6": "tasks.group6",
+    "f7": "tasks.group7",
+    "f8": "tasks.group8",
+    "f9": "tasks.group9",
+    "f10": "tasks.mark",
+    "f11": "tasks.back",
+    "f12": "tasks.attention",
+    "cmd-shift-n": "tasks.new_home",
+    "cmd-alt-]": "tasks.next",
+    "cmd-alt-[": "tasks.prev",
+    "alt-tab": "tasks.next",
+    "alt-shift-tab": "tasks.prev"
+  }
+}

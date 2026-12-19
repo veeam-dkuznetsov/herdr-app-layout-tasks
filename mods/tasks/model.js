@@ -1,0 +1,252 @@
+// The groups of the column Tasks: pure functions over the shared value "tasks.groups".
+// { version: 2, groups: [{ id, name, spaces: [space id], folded? }] }
+// The order of the arrays is the order on the screen. The group with the id "main" is the one a
+// space goes to when nothing names another; in all the rest it is a group like the others.
+// A group stays when its last space is closed: only deleteGroup removes one. "main" is always
+// there, with that name: it can not be deleted or renamed.
+// No imports: the file is tested with node.
+
+export const KEY = "tasks.groups";
+export const MAIN = "main";
+
+export const empty = () => ({ version: 2, groups: [{ id: MAIN, name: MAIN, spaces: [] }] });
+
+// A checked copy of the stored value, or null when there is none (the first start).
+// Version 1 had the list `lone` in place of the group "main".
+export function read(value) {
+  if (!value || typeof value !== "object" || !Array.isArray(value.groups)) return null;
+  const seen = new Set();
+  const ids = (list) => (Array.isArray(list) ? list : []).filter((id) => {
+    if (typeof id !== "string" || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  const names = new Set();
+  const groups = [...(Array.isArray(value.lone) && value.lone.length ? [{ id: MAIN, name: MAIN, spaces: value.lone }] : []), ...value.groups]
+    .filter((g) => g && typeof g.id === "string" && !names.has(g.id) && names.add(g.id))
+    .map((g) => ({ id: g.id, name: g.id === MAIN ? MAIN : String(g.name ?? ""), spaces: ids(g.spaces), ...(g.folded ? { folded: true } : {}) }));
+  const data = { version: 2, groups };
+  mainGroup(data);
+  return data;
+}
+
+// "remote-host-with-hc/sp1" -> "remote-host-with-hc"; "sp1" -> null. The same rule holds for the terminal addresses.
+export const machineOf = (id) => (id.includes("/") ? id.slice(0, id.indexOf("/")) : null);
+export const bare = (id) => id.slice(id.indexOf("/") + 1);
+export const qualify = (machine, id) => (machine ? `${machine}/${id}` : id);
+
+export const allIds = (data) => data.groups.flatMap((g) => g.spaces);
+export const groupOf = (data, id) => data.groups.find((g) => g.spaces.includes(id)) ?? null;
+export const keyOf = (data, id) => groupOf(data, id)?.id ?? null;
+const listOf = (data, id) => groupOf(data, id)?.spaces ?? null;
+
+// The group "main"; made as the first one when it is not there.
+export function mainGroup(data) {
+  let main = data.groups.find((g) => g.id === MAIN);
+  if (!main) data.groups.unshift(main = { id: MAIN, name: MAIN, spaces: [] });
+  return main;
+}
+
+// Removes a group; its spaces go to the end of "main". "main" itself is never removed.
+export function deleteGroup(data, gid) {
+  const group = data.groups.find((g) => g.id === gid);
+  if (!group || gid === MAIN) return false;
+  data.groups = data.groups.filter((g) => g !== group);
+  if (group.spaces.length) mainGroup(data).spaces.push(...group.spaces);
+  return true;
+}
+
+export function remove(data, id) {
+  const list = listOf(data, id);
+  if (list) list.splice(list.indexOf(id), 1);
+}
+
+export function insertAfter(data, id, origin) {
+  remove(data, id);
+  const list = listOf(data, origin) ?? mainGroup(data).spaces;
+  const at = list.indexOf(origin);
+  list.splice(at < 0 ? list.length : at + 1, 0, id);
+}
+
+// To the end of a group.
+export function sendTo(data, id, group) {
+  const target = group === MAIN ? mainGroup(data) : data.groups.find((g) => g.id === group);
+  if (!target) return;
+  remove(data, id);
+  target.spaces.push(id);
+}
+
+export function newGroup(data, name, id, gid) {
+  remove(data, id);
+  data.groups.push({ id: gid, name, spaces: [id] });
+}
+
+export function renameGroup(data, gid, name) {
+  const g = data.groups.find((x) => x.id === gid);
+  if (g && gid !== MAIN) g.name = name;
+}
+
+export function foldGroup(data, gid, folded) {
+  const g = data.groups.find((x) => x.id === gid);
+  if (!g) return;
+  if (folded) g.folded = true; else delete g.folded;
+}
+
+// One step among the spaces of `present` (the others keep their place: they are not on the screen).
+export function moveSpace(data, id, delta, present) {
+  const list = listOf(data, id);
+  if (!list) return false;
+  const at = list.indexOf(id);
+  let to = at + delta;
+  while (to >= 0 && to < list.length && present && !present.has(list[to])) to += delta;
+  if (to < 0 || to >= list.length) return false;
+  list.splice(at, 1);
+  list.splice(to, 0, id);
+  return true;
+}
+
+export function moveGroup(data, gid, delta) {
+  const at = data.groups.findIndex((g) => g.id === gid);
+  const to = at + delta;
+  if (at < 0 || to < 0 || to >= data.groups.length) return false;
+  data.groups.splice(to, 0, data.groups.splice(at, 1)[0]);
+  return true;
+}
+
+// Drops the ids of closed spaces. An id goes only when its machine is in `ready` (null: this
+// computer): a machine that is loading or away has its spaces, they are only not seen now.
+export function prune(data, present, ready) {
+  let changed = false;
+  const keep = (id) => {
+    const stay = present.has(id) || !ready.has(machineOf(id));
+    if (!stay) changed = true;
+    return stay;
+  };
+  for (const g of data.groups) g.spaces = g.spaces.filter(keep);
+  return changed;
+}
+
+// The stops of the jump over the tasks: every group that has a space on the screen.
+export function stops(data, present) {
+  return data.groups.map((g) => ({ key: g.id, ids: g.spaces.filter((id) => present.has(id)) }))
+    .filter((s) => s.ids.length > 0);
+}
+
+// The spaces in the order of the column; the rows of a folded group are not on the screen.
+export function order(data, present) {
+  const folded = new Set(data.groups.filter((g) => g.folded).map((g) => g.id));
+  return stops(data, present).filter((s) => !folded.has(s.key)).flatMap((s) => s.ids);
+}
+
+// The spaces that the keys of the next and the previous space go round. `all`: every space in the
+// order of the column; else only the group of the shown space (no shown space: the column).
+export function round(data, present, active, all) {
+  const group = !all && active ? groupOf(data, active) : null;
+  return group ? group.spaces.filter((id) => present.has(id)) : order(data, present);
+}
+
+// The space to show when `gone` (the shown one) was closed: the next one of its group that is
+// there, else the one before it; null when the group has no other space, or `gone` is not known.
+export function heir(data, gone, present) {
+  const list = listOf(data, gone);
+  if (!list) return null;
+  const at = list.indexOf(gone);
+  return list.slice(at + 1).find((id) => present.has(id)) ?? list.slice(0, at).reverse().find((id) => present.has(id)) ?? null;
+}
+
+// The group to show when the last space of the group of `gone` was closed: the nearest group
+// above it that has a space on the screen, else the nearest one below; null when there is none.
+export function neighbourGroup(data, gone, present) {
+  const at = data.groups.findIndex((g) => g.spaces.includes(gone));
+  if (at < 0) return null;
+  return [...data.groups.slice(0, at).reverse(), ...data.groups.slice(at + 1)]
+    .find((g) => g.spaces.some((id) => present.has(id))) ?? null;
+}
+
+// The manual mark "needs attention" of a space: the shared value { space id: when it was put }.
+// The user puts it on a space to come back to; a visit does not take it off.
+export const MARKS = "tasks.marks";
+// With these statuses the agent itself works or asks for the eyes: no mark is put, and a mark
+// that is there goes.
+export const BUSY = ["working", "blocked", "done"];
+export const readMarks = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+
+// The status that a row shows: "marked" for a marked space whose agent is not busy.
+export const look = (marks, id, status) => (marks[id] && !BUSY.includes(status) ? "marked" : status);
+
+// Puts the mark on `id` or takes it off. null: nothing changes (the agent is busy).
+export function toggleMark(marks, id, status, now) {
+  if (!marks[id] && BUSY.includes(status)) return null;
+  const next = { ...marks };
+  if (next[id]) delete next[id]; else next[id] = now;
+  return next;
+}
+
+// The marks without those of a space whose agent is busy and of a space that is not in the data
+// (`known`: the ids of the data). null: nothing changes.
+export function settleMarks(marks, statuses, known) {
+  const keep = Object.keys(marks).filter((id) => known.has(id) && !BUSY.includes(statuses[id]));
+  if (keep.length === Object.keys(marks).length) return null;
+  return Object.fromEntries(keep.map((id) => [id, marks[id]]));
+}
+
+// The stack of the spaces whose agent asked for the eyes and that were not shown since: the shared
+// value [space id, ...], the newest one last. The key of the jump takes the newest one.
+export const STACK = "tasks.stack";
+// The space that the user chose last in another way than the key of the jump: the shared value
+// is its id. The key goes there when the stack is empty.
+export const HOME = "tasks.home";
+// With these statuses the agent asks for the eyes (the app shows a notification).
+export const ASKS = ["blocked", "done"];
+export const readStack = (value) => (Array.isArray(value) ? value.filter((id) => typeof id === "string") : []);
+
+// The stack after a look at the statuses. `before` and `now`: { space id: status } at the last
+// look and at this one; `active`: the shown space. A space that starts to ask goes on top (not
+// the shown one, and not a space that the last look did not know: after a start of the mod its
+// earlier status is not known). A space leaves the stack when it is shown, when its agent no
+// longer asks, and when it is gone. null: nothing changes.
+export function attend(stack, before, now, active) {
+  let next = stack.filter((id) => id !== active && ASKS.includes(now[id]));
+  for (const id of Object.keys(now)) {
+    if (id === active || !(id in before)) continue;
+    if (ASKS.includes(now[id]) && !ASKS.includes(before[id])) next = [...next.filter((x) => x !== id), id];
+  }
+  return next.length === stack.length && next.every((id, i) => id === stack[i]) ? null : next;
+}
+
+// Where the key of the jump goes: the newest space of the stack that is on the screen and is not
+// the shown one, else the space `home` when it is on the screen and is not the shown one, else null.
+export function jump(stack, home, active, present) {
+  const top = [...stack].reverse().find((id) => id !== active && present.has(id));
+  if (top) return top;
+  return home && home !== active && present.has(home) ? home : null;
+}
+
+// The machine for a new space in a home folder. `local`: always this computer (null). Else the
+// machine of the shown space: null when it is on this computer or no space is shown.
+export const homeMachine = (spaces, local) => (local ? null : spaces.find((s) => s.active)?.machine ?? null);
+
+// The home folder from the output of `pwd` run on a machine (it starts in the home folder there):
+// an absolute path, or null when the output is not one.
+export function homeFolder(stdout) {
+  const line = String(stdout ?? "").split("\n")[0].trim();
+  return line.startsWith("/") ? line : null;
+}
+
+// The neighbour of `current` in `list` (wraps); the first or the last one when `current` is not there.
+export function step(list, current, delta) {
+  if (!list.length) return null;
+  const at = list.indexOf(current);
+  if (at < 0) return delta > 0 ? list[0] : list[list.length - 1];
+  return list[(at + delta + list.length) % list.length];
+}
+
+// Where a new space goes. `born`: { active, prev } - it was the shown space when it appeared, and
+// the space shown before it. `from`: the label wt.from of its terminal (an id of its machine).
+export function place(data, id, machine, from, born, present) {
+  const known = new Set(allIds(data));
+  const origin = from ? qualify(machine, from) : null;
+  if (origin && origin !== id && known.has(origin) && present.has(origin)) insertAfter(data, id, origin);
+  else if (born?.active && born.prev && born.prev !== id && known.has(born.prev)) insertAfter(data, id, born.prev);
+  else mainGroup(data).spaces.push(id);
+}

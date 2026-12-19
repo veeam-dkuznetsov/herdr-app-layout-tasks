@@ -1,0 +1,78 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Tasks",
+  "preview": "mods/tasks/preview.svg",
+  "titlebar": "none",
+  "traffic_lights": [12, 16],
+  "background": "chrome",
+  "terminal_padding": [6, 18],
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 268 },
+      "min": 160,
+      "max": 480,
+      "resizable": false,
+      "children": [
+        {
+          "id": "tasks-top",
+          "type": "block",
+          "size": { "px": 40 },
+          "window_drag": true,
+          "content": { "mod": "tasks", "props": { "part": "top" } }
+        },
+        {
+          "id": "tasks",
+          "type": "block",
+          "content": { "mod": "tasks", "props": { "cycle": "all" } }
+        },
+        {
+          "id": "tasks-status",
+          "type": "block",
+          "size": { "px": 72 },
+          "content": {
+            "mod": "status-block",
+            "props": {
+              "name": "default",
+              "cat": true,
+              "usage": { "title": "Claude", "command": ["mods/status-block/usage/claude-usage.sh"] }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        { "id": "work-top", "type": "row", "size": { "px": 8 }, "window_drag": true, "children": [] },
+        {
+          "id": "work-body",
+          "type": "row",
+          "resizable": false,
+          "children": [
+            {
+              "id": "sheet",
+              "type": "row",
+              "background": "background",
+              "corners": { "radii": [11, 11, 11, 11], "outside": "chrome" },
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "background": "border",
+                  "content": { "tab": "active", "pane": { "gap": 1, "background": "background" } }
+                }
+              ]
+            },
+            { "id": "work-right", "type": "row", "size": { "px": 8 }, "children": [] }
+          ]
+        },
+        { "id": "work-bottom", "type": "row", "size": { "px": 8 }, "children": [] }
+      ]
+    }
+  ]
+}

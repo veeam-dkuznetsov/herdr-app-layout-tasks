@@ -1,0 +1,3 @@
+# The app writes these two files into the folder of a mod; with a linked mod they land here.
+mods/*/gpui-kit.d.ts
+mods/*/jsconfig.json
