@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, foldGroup, groupOf, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
+import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, foldGroup, groupOf, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
 import { REQUEST, gitOf, mutate, showFirst, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
@@ -309,6 +309,16 @@ export class Column {
     } else if (/^group[1-9]$/.test(name)) {
       // The group with that number (its place in the column, from 1): its space that was shown last.
       const group = data.groups[Number(name.slice(5)) - 1];
+      // While the menu is open the keys do not go to a group behind it: on the page "Send to" they
+      // send the space to the group, on the other pages they do nothing.
+      const open = shared(MENU);
+      if (open) {
+        if (open.menu !== "send" || !group || group.id === keyOf(data, open.space)) return;
+        closeOverlay(open.overlay);
+        setShared(MENU, null);
+        mutate((d) => sendTo(d, open.space, group.id));
+        return;
+      }
       const here = group?.spaces.filter((id) => present.has(id)) ?? [];
       const id = here.includes(this.lastIn[group?.id]) ? this.lastIn[group.id] : here[0];
       if (id && id !== active) run("space.select", { id });
@@ -317,7 +327,7 @@ export class Column {
     } else if (name === "menu") {
       // The key again closes the menu that is open.
       const open = shared(MENU);
-      if (open) { closeOverlay(open); setShared(MENU, null); }
+      if (open) { closeOverlay(open.overlay); setShared(MENU, null); }
       else if (active) this.menu({ menu: "space", space: active }, null);
     } else if (name === "mark") {
       // The manual mark "needs attention" of the shown space: on and off.

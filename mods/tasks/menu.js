@@ -9,7 +9,9 @@ import { BUSY, MAIN, MARKS, deleteGroup, foldGroup, groupOf, moveGroup, moveSpac
 import { REQUEST, data, mutate, showFirst } from "./place.js";
 
 const ROW = 28, TITLE = 24, LINE = 9, PAD = 5, WIDTH = 240;
-export const MENU = "tasks.menu"; // shared: the overlay id of the open menu, for the key that closes it
+// shared: the open menu { overlay, menu, space } - its overlay id, its page and its space. The column
+// reads it for the keys that come to it while the menu is open: the key of the menu, F1 to F9.
+export const MENU = "tasks.menu";
 
 // The keys of the items are Latin letters; with the Russian layout the same key sends another one.
 const RU = "йцукенгшщзхъфывапролджэячсмитьбю", EN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
@@ -57,13 +59,14 @@ export function menuItems(options) {
   if (!space) return [];
   const group = groupOf(d, id);
   if (options.menu === "send") {
-    // The key of a group is its number in the column (its place, from 1), so the own group of the
-    // space leaves a gap in the keys.
+    // The key of a group is the one that goes to it from the column: F1 for the first group. The own
+    // group of the space leaves a gap in the keys. When the key is bound to tasks.group1, the app
+    // gives it to the column and not to the menu: see the command there.
     const others = d.groups.map((g, i) => ({ g, number: i + 1 })).filter(({ g }) => g.id !== group?.id);
     return [
       { label: "Send to", key: "left", hint: "←", page: "space" },
       { line: true },
-      ...others.map(({ g, number }) => ({ label: named(g), key: number <= 9 ? String(number) : undefined, close: true, action: () => mutate((x) => sendTo(x, id, g.id)) })),
+      ...others.map(({ g, number }) => ({ label: named(g), key: number <= 9 ? `f${number}` : undefined, hint: number <= 9 ? `F${number}` : undefined, close: true, action: () => mutate((x) => sendTo(x, id, g.id)) })),
       { label: "New group…", key: "n", close: true, action: () => openDialog("new", { space: id }) },
     ];
   }
@@ -116,13 +119,13 @@ export class Menu {
     for (const ms of [60, 200, 500]) cx.timer.after(ms, () => this.focus.focus());
     this.at = -1;
     this.overlay = props()?.overlay ?? null;
-    if (this.overlay) setShared(MENU, this.overlay);
+    if (this.overlay) setShared(MENU, { overlay: this.overlay, menu: options.menu, space: options.space ?? null });
   }
 
   dismiss() { closeOverlay(this.overlay); }
 
   // The overlay is gone (Esc, a click beside it, an item, the key).
-  closed() { if (shared(MENU) === this.overlay) setShared(MENU, null); }
+  closed() { if (shared(MENU)?.overlay === this.overlay) setShared(MENU, null); }
 
   pick(item) {
     if (item.page) {

@@ -140,7 +140,7 @@ letter is the key alone. An upper case letter is the key with Shift. Moves keep 
 | `m` | The mark "needs attention" |
 | `1` - `9` | Go to a space of the same group, at its first tab. The number is its place in the group |
 | `u`, `d` | Move the space up or down in its group |
-| `s` | Send the space to another group. The key of a group is its number, and `n` is a new group |
+| `s` | Send the space to another group. The key of a group is `F1` - `F9`, the same as to go to it, and `n` is a new group. On the other pages of the menu `F1` - `F9` do nothing |
 | `g` | lazygit over the terminal (only in a work tree) |
 | `y` | yazi over the terminal |
 | `r` | Rename the group |
