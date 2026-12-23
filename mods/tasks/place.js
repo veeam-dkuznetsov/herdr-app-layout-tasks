@@ -1,6 +1,6 @@
 // Where the work of a space is, and the data calls that every part of the mod shares.
 import { exec, hc, setShared, shared, terminals } from "herdr";
-import { KEY, bare, empty, firstTab, machineOf, read } from "./model.js";
+import { KEY, bare, empty, firstTab, machineOf, read, sshTarget } from "./model.js";
 
 // The first terminal of a space, from its first tab when that has one: the row of the space stands
 // for that tab. The labels hold the ids of the space and of the tab without the machine.
@@ -40,27 +40,43 @@ function repoName(common) {
   return own.replace(/\.git$/, "");
 }
 
-// { repo, branch, cwd, worktree } of a space, or { cwd } when its place is not a repository.
+// { repo, branch, cwd, worktree, prefix } of a folder, or { cwd } when it is not in a repository.
+// `prefix`: the path from the root of the work tree ("mods/tasks/"; empty in the root).
 // `worktree`: the place has files to work on (false in a bare repository).
 // Throws when the machine can not be asked.
-export async function gitOf(space) {
-  const cwd = await placeOf(space);
-  if (!cwd) return { cwd: null };
-  const on = space.machine ?? null;
-  const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--is-inside-work-tree", "--abbrev-ref", "HEAD"], { cwd, on });
+export async function gitAt(cwd, on) {
+  const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--is-inside-work-tree", "--show-prefix", "--abbrev-ref", "HEAD"], { cwd, on });
   if (r.code !== 0) {
     // A repository without a commit has no HEAD to name: the first lines are still there.
-    const [common, inside] = r.stdout.split("\n");
+    const [common, inside, prefix] = r.stdout.split("\n");
     if (!common || /not a git repository/i.test(r.stderr)) return { cwd };
-    return { cwd, repo: repoName(common), branch: "(no commit)", worktree: inside === "true" };
+    return { cwd, repo: repoName(common), branch: "(no commit)", worktree: inside === "true", prefix };
   }
-  const [common, inside, ref] = r.stdout.split("\n");
+  const [common, inside, prefix, ref] = r.stdout.split("\n");
   let branch = ref;
   if (ref === "HEAD") {
     const short = await exec("git", ["rev-parse", "--short", "HEAD"], { cwd, on });
     branch = short.code === 0 ? short.stdout.trim() : "(detached)";
   }
-  return { cwd, repo: repoName(common), branch, worktree: inside === "true" };
+  return { cwd, repo: repoName(common), branch, worktree: inside === "true", prefix };
+}
+
+// The place of a space: the one of its first terminal.
+export async function gitOf(space) {
+  const cwd = await placeOf(space);
+  return cwd ? gitAt(cwd, space.machine ?? null) : { cwd: null };
+}
+
+// What the row of a tab needs to know about its lead pane: the place of a shell, the host of ssh.
+// null for another program: its name is enough.
+export async function tabPlace(pane, on) {
+  if (pane.program?.key === "ssh") {
+    const r = await hc(["get", pane.terminal, "--json"]);
+    if (r.code !== 0) throw new Error(r.stderr);
+    const got = JSON.parse(r.stdout);
+    return sshTarget(got.foreground?.argv ?? got.argv);
+  }
+  return pane.program?.shell && pane.cwd ? gitAt(pane.cwd, on) : null;
 }
 
 // shared: a request of an overlay to the column, which outlives it: { kind, space, at }.

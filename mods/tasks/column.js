@@ -3,8 +3,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, firstTab, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, look, machineOf, mainGroup, neighbourGroup, place, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
-import { REQUEST, gitOf, mutate, termOf } from "./place.js";
+import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, firstTab, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, place, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
+import { REQUEST, gitOf, mutate, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
 
@@ -48,6 +48,7 @@ export class Column {
     this.asked = new Set(); // spaces whose read runs now
     this.live = {}; // space -> the folder and the branch of its terminal as the app gave them at the last look
     this.status = {}; // space -> its status at the last look
+    this.tabs = {}; // tab -> { live, at, asked, place }: what was read about its lead pane
     this.tabNames = {}; // tab -> the text of its row, for the tabs after the first one
     this.marks = {}; // the manual marks at the last render
     this.shown = undefined; // the shown space at the last look; undefined before the first one
@@ -174,7 +175,14 @@ export class Column {
     // Read here and not in the render: the title of a working agent changes all the time (its
     // status sign), and only a change of the text that is left may draw the column again.
     const names = {};
-    for (const s of sp) for (const tab of childTabs(s)) names[tab.id] = tabLabel(tab, all.filter((p) => p.tab === tab.id));
+    const known = this.tabs;
+    this.tabs = {};
+    for (const s of sp) for (const tab of childTabs(s)) {
+      const lead = leadPane(all.filter((p) => p.tab === tab.id));
+      const entry = this.tabs[tab.id] = known[tab.id] ?? { live: null, at: 0, asked: false, place: null };
+      if (lead) this.readTab(entry, lead, s.machine ?? null);
+      names[tab.id] = tabLabel(tab, lead, entry.place, this.git[s.id]);
+    }
     if (JSON.stringify(names) !== JSON.stringify(this.tabNames)) { this.tabNames = names; cx.notify(); }
     for (const id of Object.keys(this.live)) if (!sp.some((s) => s.id === id)) delete this.live[id];
     for (const s of sp) {
@@ -227,6 +235,20 @@ export class Column {
         notify({ title: `No new space on ${machine}`, body: String(e?.message ?? e), level: "error" });
       }
     });
+  }
+
+  // The place of a tab is read when its program, folder or branch changes, and once a minute. The
+  // next look of the timer takes the answer. A place of another program is dropped at once.
+  readTab(entry, pane, on) {
+    const program = `${pane.terminal} ${pane.program?.key}`;
+    const live = `${program}\n${pane.cwd ?? ""}\n${pane.branch ?? ""}`;
+    if (entry.program !== program) { entry.program = program; entry.place = null; }
+    if (entry.asked || (entry.live === live && Date.now() - entry.at <= GIT_EVERY)) return;
+    Object.assign(entry, { live, at: Date.now(), asked: true });
+    tabPlace(pane, on)
+      .then((place) => { if (entry.program === program) entry.place = place; })
+      .catch(() => {}) // the machine is away: keep what was shown
+      .finally(() => { entry.asked = false; });
   }
 
   readGit(space, cx) {
@@ -396,7 +418,7 @@ export class Column {
     return h_flex().id(`tasks-tab-${tab.id}`).h(24).flex_none().ml(21).px(8).gap(7).items_center().rounded(7)
       .when(shown, (el) => el.bg(t.selected))
       .when(!shown, (el) => el.hover((st) => st.bg(t.hover)))
-      .cursor_pointer().tooltip(`Tab ${tab.index} · ${name}`)
+      .cursor_pointer().tooltip([`Tab ${tab.index}`, name, this.tabs[tab.id]?.place?.cwd].filter(Boolean).join(" · "))
       .on_click(() => { run("space.select", { id: s.id }); run("tab.select", { id: tab.id }); })
       .on_mouse_down("right", (e) => this.menu({ menu: "space", space: s.id }, e))
       .child(this.mark(t, tab.status))

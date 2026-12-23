@@ -80,7 +80,13 @@ To go back: delete the links, and move the `.bak` files back.
   the folder. The row has the status mark of the agent and a mark when the space is on another machine.
 - The row of a space is also its first tab: a click shows that tab, and the status mark is the one of
   that tab. The other tabs are rows under the space, one level deeper. Such a row shows the name of the
-  tab. If the tab has no name of its own, it shows the title of its agent or the name of its program.
+  tab. If the tab has no name of its own, the row shows:
+  - for an agent, its title;
+  - for a shell, `repository/branch`, or the name of the folder if it is not in a repository. If the
+    repository and the branch are those of the space, it shows the path in the work tree: `./mods`;
+  - for ssh, the host. If the other side sets the title of the terminal, the path or the program from
+    that title comes after the host;
+  - for another program, its name.
 - The status marks: a green dot (an agent works), a red dot (it is blocked), a blue dot (it is done),
   a small grey dot (idle). The mark "needs attention" (see the keys) is a ring with a dot.
 - A new space goes to the group of the space that its terminal names in the label `wt.from`. If there

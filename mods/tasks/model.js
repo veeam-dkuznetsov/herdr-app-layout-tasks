@@ -240,14 +240,70 @@ export const childTabs = (space) => space.tabs?.slice(1) ?? [];
 // The status for the row of a space: the one of its first tab, because the other tabs show theirs.
 export const rowStatus = (space) => (firstTab(space) ? firstTab(space).status : space.status);
 
-// The text of the row of a tab. A name that the user gave stays; else the title of its agent
-// without the status sign before it, else the name of its program. `mine`: the panes of the tab.
-export function tabLabel(tab, mine) {
+// The pane that a tab is named after: the one of its agent, else the first one.
+export const leadPane = (mine) => mine.find((p) => p.program?.agent) ?? mine[0] ?? null;
+
+// A terminal title without the status sign that an agent puts before it.
+const cleanTitle = (title) => String(title ?? "").replace(/^[^\p{L}\p{N}~/.]+/u, "").trim();
+
+// The text of the row of a tab. A name that the user gave stays. Else: an agent has its title, a
+// shell its place, ssh its host, another program its name.
+// `lead`: leadPane of the tab; `place`: what was read about it (gitAt or sshTarget), or null;
+// `own`: the place of the space, that the row above shows.
+export function tabLabel(tab, lead, place, own) {
   if (tab.named) return tab.name;
-  const lead = mine.find((p) => p.program?.agent) ?? mine[0];
-  const program = lead?.program?.name || "Terminal";
-  if (!lead?.program?.agent) return program;
-  return (lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, "").trim() || program;
+  const program = lead?.program;
+  const name = program?.name || "Terminal";
+  if (program?.agent) return cleanTitle(lead.title) || name;
+  if (program?.key === "ssh") return sshLabel(place, lead.title) || name;
+  if (program?.shell) return shellLabel(place, own) || name;
+  return name;
+}
+
+// The place of a shell: "repository/branch"; in the repository and the branch of the space (the
+// row above has them) the path from the root of the work tree: "./mods"; else the name of the folder.
+export function shellLabel(place, own) {
+  if (!place?.cwd) return null;
+  if (place.repo) {
+    const same = place.worktree && place.repo === own?.repo && place.branch === own?.branch;
+    return same ? `./${(place.prefix ?? "").replace(/\/+$/, "")}` : `${place.repo}/${place.branch}`;
+  }
+  if (/^(\/home\/[^/]+|\/Users\/[^/]+|\/root)\/*$/.test(place.cwd)) return "~";
+  return place.cwd.replace(/\/+$/, "").split("/").pop() || "/";
+}
+
+// The options of ssh that take a value.
+const SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw";
+
+// { host, command } from the arguments of ssh: the host as it was typed (also an alias of the ssh
+// config) without the user and the port; `command`: the name of the remote program, or null.
+export function sshTarget(argv) {
+  let host = null;
+  for (let i = 1; i < (argv?.length ?? 0); i++) {
+    const arg = argv[i];
+    if (arg.startsWith("-") && arg !== "-" && arg !== "--") {
+      // Flags can stand together ("-tp 22"); the value is the rest of the argument or the next one.
+      const at = [...arg].findIndex((c, k) => k > 0 && SSH_VALUE.includes(c));
+      if (at === arg.length - 1) i++;
+      continue;
+    }
+    if (arg === "--") continue;
+    if (host) return { host, command: arg.trim().split(/\s+/)[0].split("/").pop() || null };
+    const uri = arg.startsWith("ssh://");
+    host = (uri ? arg.slice(6).replace(/\/.*$/, "").replace(/:\d+$/, "") : arg).replace(/^.*@/, "");
+  }
+  return host ? { host, command: null } : null;
+}
+
+// "host: path or program". They come from the terminal title that the other side sets ("user@host:
+// ~/path", "[host] program"), else from the command of ssh. A title that starts with "ssh" was
+// set by the shell of this side.
+export function sshLabel(target, title) {
+  const text = String(title ?? "").trim();
+  const rest = /^ssh\b/.test(text) ? "" : cleanTitle(text.replace(/^\[[^\]]+\]\s*/, "").replace(/^[^\s@:]+@[^\s:]+(:\s*|\s+|$)/, ""));
+  if (!target?.host) return rest || null;
+  const more = rest && rest !== target.host ? rest : target.command;
+  return more ? `${target.host}: ${more}` : target.host;
 }
 
 // The neighbour of `current` in `list` (wraps); the first or the last one when `current` is not there.
