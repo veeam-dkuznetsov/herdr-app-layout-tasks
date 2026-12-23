@@ -181,12 +181,13 @@ console.log("model: all checks passed");
   // a shell
   assert.equal(m.tabLabel(T, shell, null, own), "fish");
   assert.equal(m.tabLabel(T, shell, own, own), "./");
-  assert.equal(m.tabLabel(T, shell, { ...own, prefix: "mods/tasks/" }, own), "./mods/tasks");
+  assert.equal(m.tabLabel(T, shell, { ...own, prefix: "mods/tasks/" }, own), "./mods/tasks/");
   assert.equal(m.tabLabel(T, shell, { ...own, branch: "c" }, own), "r/c");
   assert.equal(m.tabLabel(T, shell, own, undefined), "r/b");
   assert.equal(m.shellLabel({ ...own, worktree: false }, { ...own, worktree: false }), "r/b");
-  assert.equal(m.shellLabel({ cwd: "/home/u" }, own), "~");
-  assert.equal(m.shellLabel({ cwd: "/home/u/logs/" }, own), "logs");
+  assert.equal(m.shellLabel({ cwd: "/home/u" }, own), "~/");
+  assert.equal(m.shellLabel({ cwd: "/home/u/logs/" }, own), "logs/");
+  assert.equal(m.shellLabel({ cwd: "/home/u/logs" }, own), "logs/");
   assert.equal(m.shellLabel({ cwd: "/" }, own), "/");
   // ssh
   const target = (...a) => { const r = m.sshTarget(["ssh", ...a]); return r && [r.host, r.command]; };
@@ -205,5 +206,14 @@ console.log("model: all checks passed");
   assert.equal(ssh("u@h"), "h");
   assert.equal(ssh(null), "h");
   assert.equal(m.tabLabel(T, { title: "ssh h", program: { key: "ssh", name: "ssh" } }, null, own), "ssh");
+  // the next tab: no wrap, a settled one is passed
+  const tabs = (active, ...settled) => ({ tabs: ["1", "2", "3"].map((id) => ({ id, active: id === active, settled: settled.includes(id) })) });
+  assert.equal(m.nextTab(tabs("1"), 1).id, "2");
+  assert.equal(m.nextTab(tabs("3"), 1), null);
+  assert.equal(m.nextTab(tabs("1"), -1), null);
+  assert.equal(m.nextTab(tabs("3"), -1).id, "2");
+  assert.equal(m.nextTab(tabs("1", "2"), 1).id, "3");
+  assert.equal(m.nextTab(tabs("2", "2", "3"), 1), null);
+  assert.equal(m.nextTab(undefined, 1), null);
   console.log("model: tabs passed");
 }

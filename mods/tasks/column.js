@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, firstTab, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, place, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
+import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, firstTab, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
 import { REQUEST, gitOf, mutate, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
@@ -295,9 +295,13 @@ export class Column {
     if (name === "next" || name === "prev") {
       // The setting `cycle` of the block in the layout: "all" goes over every space of the column,
       // "group" (the default) stays in the group of the shown space. The keys go to the first tab
-      // of a space; the other tabs have the keys of the app (tab.next, tab.prev).
+      // of a space; the other tabs have the commands next_tab and prev_tab.
       const id = step(round(data, present, active, this.cycle === "all"), active, name === "next" ? 1 : -1);
       if (id && id !== active) showFirst(sp.find((s) => s.id === id));
+    } else if (name === "next_tab" || name === "prev_tab") {
+      // The tabs of the shown space. They stop at the ends; tab.next and tab.prev of the app go round.
+      const tab = nextTab(sp.find((s) => s.id === active), name === "next_tab" ? 1 : -1);
+      if (tab) run("tab.select", { id: tab.id });
     } else if (name === "next_task" || name === "prev_task") {
       const all = stops(data, present);
       const keys = all.map((s) => s.key);

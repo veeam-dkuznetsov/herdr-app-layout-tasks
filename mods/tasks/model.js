@@ -237,6 +237,14 @@ export function homeFolder(stdout) {
 export const firstTab = (space) => space.tabs?.[0] ?? null;
 export const childTabs = (space) => space.tabs?.slice(1) ?? [];
 
+// The tab beside the shown one of a space, without a wrap: null at the first and at the last one.
+// A settled tab (put away by the user) is passed, as the app does.
+export function nextTab(space, delta) {
+  const tabs = (space?.tabs ?? []).filter((tab) => tab.active || !tab.settled);
+  const at = tabs.findIndex((tab) => tab.active);
+  return at < 0 ? null : tabs[at + delta] ?? null;
+}
+
 // The status for the row of a space: the one of its first tab, because the other tabs show theirs.
 export const rowStatus = (space) => (firstTab(space) ? firstTab(space).status : space.status);
 
@@ -261,15 +269,16 @@ export function tabLabel(tab, lead, place, own) {
 }
 
 // The place of a shell: "repository/branch"; in the repository and the branch of the space (the
-// row above has them) the path from the root of the work tree: "./mods"; else the name of the folder.
+// row above has them) the path from the root of the work tree: "./mods/"; else the name of the folder: "logs/". A folder
+// ends with "/", so it is not taken for a program.
 export function shellLabel(place, own) {
   if (!place?.cwd) return null;
   if (place.repo) {
     const same = place.worktree && place.repo === own?.repo && place.branch === own?.branch;
-    return same ? `./${(place.prefix ?? "").replace(/\/+$/, "")}` : `${place.repo}/${place.branch}`;
+    return same ? `./${place.prefix ?? ""}` : `${place.repo}/${place.branch}`;
   }
-  if (/^(\/home\/[^/]+|\/Users\/[^/]+|\/root)\/*$/.test(place.cwd)) return "~";
-  return place.cwd.replace(/\/+$/, "").split("/").pop() || "/";
+  if (/^(\/home\/[^/]+|\/Users\/[^/]+|\/root)\/*$/.test(place.cwd)) return "~/";
+  return `${place.cwd.replace(/\/+$/, "").split("/").pop()}/`;
 }
 
 // The options of ssh that take a value.

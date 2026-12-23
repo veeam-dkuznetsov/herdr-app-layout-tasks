@@ -82,8 +82,8 @@ To go back: delete the links, and move the `.bak` files back.
   that tab. The other tabs are rows under the space, one level deeper. Such a row shows the name of the
   tab. If the tab has no name of its own, the row shows:
   - for an agent, its title;
-  - for a shell, `repository/branch`, or the name of the folder if it is not in a repository. If the
-    repository and the branch are those of the space, it shows the path in the work tree: `./mods`;
+  - for a shell, `repository/branch`, or the name of the folder (`logs/`) if it is not in a repository. If the
+    repository and the branch are those of the space, it shows the path in the work tree: `./mods/`;
   - for ssh, the host. If the other side sets the title of the terminal, the path or the program from
     that title comes after the host;
   - for another program, its name.
@@ -103,10 +103,11 @@ To go back: delete the links, and move the `.bak` files back.
 |-----|---------|--------------|
 | `f1` - `f9` | `tasks.group1` - `tasks.group9` | Go to the group with that number: its space that was shown last, or its first space |
 | `alt-tab`, `alt-shift-tab`, `cmd-alt-]`, `cmd-alt-[` | `tasks.next`, `tasks.prev` | The next and the previous space, at its first tab. They go over all spaces of the column, or round the group of the shown space (the setting `cycle`) |
+| `ctrl-tab`, `ctrl-shift-tab` | `tasks.next_tab`, `tasks.prev_tab` | The next and the previous tab of the shown space. They stop at the last and at the first tab |
 | `f10` | `tasks.mark` | Put the mark "needs attention" on the shown space, or take it off |
 | `f11` | `tasks.back` | Go to the space that was shown before this one |
 | `f12` | `tasks.attention` | Go to the newest space whose agent asked for you (blocked or done) and that you have not shown since. If there is none, go to the space "home" |
-| `alt-escape` | `tasks.menu` | The menu of the shown space. The key again closes it |
+| `ctrl-b` | `tasks.menu` | The menu of the shown space. The key again closes it |
 | `cmd-shift-n` | `tasks.new_home` | A new space in your home folder, on the machine of the shown space (this computer, or the machine of an ssh space) |
 | - | `tasks.next_task`, `tasks.prev_task` | The next and the previous group. No key is set |
 | - | `tasks.new_home_local` | A new space in your home folder on this computer, also when the shown space is on another machine. No key is set |
@@ -115,7 +116,8 @@ To go back: delete the links, and move the `.bak` files back.
 The key `f12` of the section `global` switches to this layout. In this layout `f12` is
 `tasks.attention`. To leave the layout, use the layout switch of the app (`layout.switch`).
 
-The keys of the app for the tabs (`ctrl-tab`, `ctrl-shift-tab`) go over all tabs of the shown space.
+The app has its own keys for the tabs, `cmd-shift-]` and `cmd-shift-[`. They go round from the last tab to
+the first one, and they also work while the column is hidden.
 
 A key of the mod works only while the column is shown. `cmd-b` hides the column.
 
@@ -130,7 +132,7 @@ leaves "home".
 
 ### The menu
 
-Right-click on a row or on a group heading, or press `alt-escape`. Each item has a key. A lower case
+Right-click on a row or on a group heading, or press `ctrl-b`. Each item has a key. A lower case
 letter is the key alone. An upper case letter is the key with Shift. Moves keep the menu open.
 
 | Key | Item |

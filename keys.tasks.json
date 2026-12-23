@@ -3,7 +3,7 @@
     "f12": "layout.switch:tasks"
   },
   "layout:tasks": {
-    "alt-escape": "tasks.menu",
+    "ctrl-b": "tasks.menu",
     "f1": "tasks.group1",
     "f2": "tasks.group2",
     "f3": "tasks.group3",
@@ -20,6 +20,8 @@
     "cmd-alt-]": "tasks.next",
     "cmd-alt-[": "tasks.prev",
     "alt-tab": "tasks.next",
-    "alt-shift-tab": "tasks.prev"
+    "alt-shift-tab": "tasks.prev",
+    "ctrl-tab": "tasks.next_tab",
+    "ctrl-shift-tab": "tasks.prev_tab"
   }
 }
