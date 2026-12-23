@@ -5,7 +5,7 @@
 // so it can be repeated.
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, hc, openOverlay, panes, props, setShared, settings, shared, spaces, terminals } from "herdr";
+import { closeOverlay, hc, openOverlay, panes, props, run, setShared, settings, shared, spaces, terminals } from "herdr";
 import { BUSY, MAIN, MARKS, deleteGroup, foldGroup, groupOf, hiddenStatus, hiddenTerminals, machineOf, moveGroup, moveSpace, readMarks, screenTail, sendTo, terminalDetail, terminalName, toggleMark } from "./model.js";
 import { REQUEST, data, mutate, showFirst } from "./place.js";
 
@@ -15,7 +15,7 @@ const HIGHEST = 560; // a longer page scrolls
 // columns and 30 lines of it are seen.
 const WIDE = 960, LIST = 380, HIGH = 480, TEXT = 15, READ_EVERY = 1000;
 const wide = (options) => options.menu === "hidden" || options.menu === "assign";
-// shared: the open menu { overlay, menu, space } - its overlay id, its page and its space. The column
+// shared: the open menu { overlay, menu, space, terminal } - its overlay id, its page, its space, its hidden terminal. The column
 // reads it for the keys that come to it while the menu is open: the key of the menu, F1 to F9.
 export const MENU = "tasks.menu";
 
@@ -69,20 +69,27 @@ function hiddenItems(options) {
   ];
 }
 
-// Where a hidden terminal goes: a new space, or a new tab in a space of its machine (it can not go to another one).
+// Where a hidden terminal goes: a new space in a group (a group can have spaces of every machine), or a new
+// tab in a space of its machine (it can not go to another one).
 function assignItems(options, d) {
   const back = { key: "left", hint: "←", page: "hidden" };
   const h = hiddenTerminals(terminals(), panes()).find((x) => x.term.address === options.terminal);
   if (!h) return [{ label: "The terminal is no longer hidden", ...back }];
-  const send = (space) => setShared(REQUEST, { kind: "assign", terminal: options.terminal, space, at: Date.now() });
+  const send = (space, group = null) => setShared(REQUEST, { kind: "assign", terminal: options.terminal, space, group, at: Date.now() });
+  const active = spaces().find((s) => s.active)?.id;
+  const own = (active && groupOf(d, active)?.id) ?? MAIN;
   const byId = new Map(spaces().filter((s) => (s.machine ?? null) === machineOf(options.terminal)).map((s) => [s.id, s]));
   let number = 0;
   return [
     { label: terminalName(h.term), detail: terminalDetail(h), ...back },
     { line: true },
-    { label: "New space", key: "n", start: true, close: true, action: () => send(null) },
+    { title: "New space in" },
+    // The keys of the groups: as on the page "Send to".
+    ...d.groups.map((g, i) => ({ label: named(g), key: i < 9 ? `f${i + 1}` : undefined, hint: i < 9 ? `F${i + 1}` : undefined, start: g.id === own, close: true, action: () => send(null, g.id) })),
+    { label: "New group…", key: "n", close: true, action: () => openDialog("new", { terminal: options.terminal }) },
+    ...(byId.size ? [{ line: true }] : []),
     ...d.groups.map((g) => ({ g, here: g.spaces.filter((id) => byId.has(id)) })).filter(({ here }) => here.length).flatMap(({ g, here }) => [
-      { title: named(g) },
+      { title: `New tab in: ${named(g)}` },
       ...here.map((id) => ({ label: options.places?.[id] ?? byId.get(id).name, key: ++number <= 9 ? String(number) : undefined, close: true, action: () => send(id) })),
     ]),
   ];
@@ -138,7 +145,10 @@ export function menuItems(options) {
     ...(options.lazygit || options.yazi ? [{ line: true }] : []),
     ...(options.lazygit ? [{ label: "lazygit", key: "g", close: true, action: () => setShared(REQUEST, { kind: "lazygit", space: id, at: Date.now() }) }] : []),
     ...(options.yazi ? [{ label: "yazi", key: "y", close: true, action: () => setShared(REQUEST, { kind: "yazi", space: id, at: Date.now() }) }] : []),
-    ...(hidden ? [{ line: true }, { label: `Hidden terminals (${hidden})`, key: "h", hint: "h ›", page: "hidden" }] : []),
+    ...(hidden || options.hide ? [{ line: true }] : []),
+    // It goes on in the background; the list of the hidden terminals brings it back.
+    ...(options.hide ? [{ label: `Hide ${options.hide.name}`, key: "H", close: true, action: () => run("terminal.park", { terminal: options.hide.terminal }) }] : []),
+    ...(hidden ? [{ label: `Hidden terminals (${hidden})`, key: "h", hint: "h ›", page: "hidden" }] : []),
     ...(group ? [{ line: true }, { title: named(group) }, ...groupItems(group)] : []),
   ];
 }
@@ -171,7 +181,7 @@ export class Menu {
     this.seen = null; // { address, lines }: what was read of it
     this.asked = { address: null, at: 0 };
     if (wide(options)) cx.timer.every(100, (cx) => this.preview(cx));
-    if (this.overlay) setShared(MENU, { overlay: this.overlay, menu: options.menu, space: options.space ?? null });
+    if (this.overlay) setShared(MENU, { overlay: this.overlay, menu: options.menu, space: options.space ?? null, terminal: options.terminal ?? null });
   }
 
   // Reads the screen of the chosen terminal: at once when the choice changes, then once a second. It is only
@@ -260,7 +270,7 @@ export class Menu {
           .when("status" in item, (el) => el.child(div().size(8).flex_none().rounded(4)
             .when(Boolean(item.status), (dot) => dot.bg(item.status === "working" ? t.ansi2 : t[item.status] ?? t.dim))))
           .child(div().flex_1().min_w(0).truncate().child(item.label))
-          .when(Boolean(item.detail), (el) => el.child(div().flex_initial().min_w(0).max_w(180).truncate().text_size(11).text_color(t.dim).child(item.detail)))
+          .when(Boolean(item.detail), (el) => el.child(div().flex_initial().min_w(0).max_w(140).truncate().text_size(11).text_color(t.dim).child(item.detail)))
           .when(Boolean(hint), (el) => el.child(div().flex_none().w(22).text_size(11).text_color(t.dim).child(hint)));
       }));
     return both ? h_flex().w_full().h(HIGH).items_start().bg(t.popover).child(list).child(this.screen(t)) : list;

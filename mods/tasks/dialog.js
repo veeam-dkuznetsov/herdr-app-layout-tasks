@@ -1,9 +1,9 @@
-// The name of a group: a new group for a space, or another name for a group. Enter saves, Esc cancels.
+// The name of a group: a new group for a space or for a hidden terminal (it gets a space there), or another name for a group. Enter saves, Esc cancels.
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
-import { closeOverlay, props } from "herdr";
+import { closeOverlay, props, setShared } from "herdr";
 import { newGroup, renameGroup } from "./model.js";
-import { data, mutate, newGroupId } from "./place.js";
+import { REQUEST, data, mutate, newGroupId } from "./place.js";
 
 export class NameDialog {
   constructor(options, cx) {
@@ -21,10 +21,14 @@ export class NameDialog {
   submit() {
     const name = this.text.trim();
     if (!name) return;
-    const { dialog, space, group, overlay } = { ...this.options, ...props() };
+    const { dialog, space, terminal, group, overlay } = { ...this.options, ...props() };
     closeOverlay(overlay);
     if (dialog === "rename") mutate((d) => renameGroup(d, group, name));
-    else mutate((d) => newGroup(d, name, space, newGroupId()));
+    else {
+      const id = newGroupId();
+      mutate((d) => newGroup(d, name, space ?? null, id));
+      if (terminal) setShared(REQUEST, { kind: "assign", terminal, space: null, group: id, at: Date.now() });
+    }
   }
 
   render(t) {

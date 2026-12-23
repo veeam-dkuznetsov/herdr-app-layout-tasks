@@ -246,7 +246,7 @@ console.log("model: all checks passed");
   assert.deepEqual(hidden.map(m.hiddenStatus), [null, "done", "idle", "blocked"]);
   assert.equal(m.worst(hidden.map(m.hiddenStatus)), "blocked");
   assert.equal(m.worst([null, undefined]), null);
-  assert.deepEqual(hidden.map(m.terminalDetail), ["logs/", "~/ · h", "logs/ · helper of Parent", "helper of fish"]);
+  assert.deepEqual(hidden.map(m.terminalDetail), ["logs/", "~/ · h", "logs/ · Parent", "fish"]);
   assert.equal(m.terminalName(T("t9", { name: "rev", program: agent, title: "x" })), "rev");
   assert.equal(m.terminalName(T("t9", { program: null })), "t9");
   // the labels: ids without the machine, never a space of another machine
@@ -259,5 +259,19 @@ console.log("model: all checks passed");
   assert.deepEqual(m.screenTail("a  \r\n\tb\n\nc\n  \n\n", 3), ["    b", "", "c"]);
   assert.deepEqual(m.screenTail("\n\n", 3), []);
   assert.deepEqual(m.screenTail(undefined, 3), []);
+  // the terminal that "Hide" takes
+  const pane = (terminal, tab, more = {}) => ({ terminal, tab, program: { agent: false }, ...more });
+  const split = [pane(null, "b"), pane("t1", "b"), pane("t2", "b", { program: { agent: true } }), pane("t3", "c", { focused: true })];
+  assert.equal(m.hideTarget({ id: "b" }, split), "t2");
+  assert.equal(m.hideTarget({ id: "b" }, [...split, pane("t4", "b", { focused: true })]), "t4");
+  assert.equal(m.hideTarget({ id: "b" }, [pane(null, "b")]), null);
+  assert.equal(m.hideTarget(null, split), null);
+  // a new space in a chosen group; the group is empty until the app has the space
+  const e = m.empty();
+  m.newGroup(e, "new", null, "g9");
+  assert.deepEqual(G(e), [["main"], ["g9"]]);
+  assert.equal(m.sendTo(e, "h/sp1", "g9"), true);
+  assert.equal(m.sendTo(e, "h/sp2", "gone"), false);
+  assert.deepEqual(G(e), [["main"], ["g9", "h/sp1"]]);
   console.log("model: hidden terminals passed");
 }

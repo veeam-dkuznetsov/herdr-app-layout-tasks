@@ -90,7 +90,7 @@ export const showFirst = (space) => {
 export const newSpaceId = () => `sp${Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`;
 
 // shared: a request of an overlay to the column, which outlives it: { kind, space, at }; the kind
-// "assign" has also `terminal`, and its `space` is null for a new one.
+// "assign" has also `terminal`; its `space` is null for a new one, and `group` is the group of the new one.
 // A program started by a menu would stop when the menu closes.
 export const REQUEST = "tasks.request";
 

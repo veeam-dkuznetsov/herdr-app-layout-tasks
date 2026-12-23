@@ -68,17 +68,19 @@ export function insertAfter(data, id, origin) {
   list.splice(at < 0 ? list.length : at + 1, 0, id);
 }
 
-// To the end of a group.
+// To the end of a group. false: the group is not there, nothing changes.
 export function sendTo(data, id, group) {
   const target = group === MAIN ? mainGroup(data) : data.groups.find((g) => g.id === group);
-  if (!target) return;
+  if (!target) return false;
   remove(data, id);
   target.spaces.push(id);
+  return true;
 }
 
+// `id`: its first space, or null for an empty group.
 export function newGroup(data, name, id, gid) {
-  remove(data, id);
-  data.groups.push({ id: gid, name, spaces: [id] });
+  if (id) remove(data, id);
+  data.groups.push({ id: gid, name, spaces: id ? [id] : [] });
 }
 
 export function renameGroup(data, gid, name) {
@@ -343,6 +345,13 @@ export function hiddenTerminals(terms, panes) {
   return [...hidden.filter((h) => !h.helper), ...hidden.filter((h) => h.helper)];
 }
 
+// The terminal of a tab that the menu hides: the one with the focus, else the one that the tab is named
+// after; null when the tab has only panes of mods.
+export function hideTarget(tab, panes) {
+  const mine = panes.filter((p) => p.tab === tab?.id && p.terminal);
+  return (mine.find((p) => p.focused) ?? leadPane(mine))?.terminal ?? null;
+}
+
 // The status of a hidden terminal. A helper is never "done": it reports to its parent, as in the
 // lists of the app.
 export function hiddenStatus({ term, helper }) {
@@ -362,7 +371,7 @@ export function terminalName(term) {
 // What tells it from the others: its folder, its machine, the terminal that started it.
 export function terminalDetail({ term, helper }) {
   const cwd = term.foreground?.cwd ?? term.cwd;
-  return [shellLabel(cwd ? { cwd } : null), machineOf(term.address), helper && `helper of ${terminalName(helper)}`].filter(Boolean).join(" · ");
+  return [shellLabel(cwd ? { cwd } : null), machineOf(term.address), helper && terminalName(helper)].filter(Boolean).join(" · ");
 }
 
 // The last `rows` lines of the text of a screen, without the empty ones at its end.

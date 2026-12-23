@@ -94,7 +94,7 @@ To go back: delete the links, and move the `.bak` files back.
   goes to `main`. A tool that starts terminals can set the label, for example
   `hc run --label wt.from=<id of the space> ...`. The id is the one without the name of the machine.
 - **Hidden terminals.** A live terminal without a space is not on the screen of the app: a terminal of
-  `hc run --bg`, or a helper that an agent started. When there is one, the row "N hidden terminals" is under the
+  `hc run --bg`, a helper that an agent started, or one that you hid with the menu. When there is one, the row "N hidden terminals" is under the
   groups, with the most urgent status mark. It counts the helpers too. A click on it shows the list (see the menu).
 - The groups and the other data are in the shared values of the app (`shared.json`): `tasks.groups`,
   `tasks.last`, `tasks.marks`, `tasks.stack`, `tasks.home`, `tasks.prev`. The repository has none of
@@ -143,9 +143,10 @@ letter is the key alone. An upper case letter is the key with Shift. Moves keep 
 | `m` | The mark "needs attention" |
 | `1` - `9` | Go to a space of the same group, at its first tab. The number is its place in the group |
 | `u`, `d` | Move the space up or down in its group |
-| `s` | Send the space to another group. The key of a group is `F1` - `F9`, the same as to go to it, and `n` is a new group. On the other pages of the menu `F1` - `F9` do nothing |
+| `s` | Send the space to another group. The key of a group is `F1` - `F9`, the same as to go to it, and `n` is a new group. On the other pages of the menu `F1` - `F9` do nothing, except on the page of a hidden terminal |
 | `g` | lazygit over the terminal (only in a work tree) |
 | `y` | yazi over the terminal |
+| `H` | Hide a terminal: it goes on without a space, and `h` brings it back. From the key `ctrl-b` it is the terminal with the focus, from a right-click one of that row. A space without a terminal closes |
 | `h` | The hidden terminals (only when there is one) |
 | `r` | Rename the group |
 | `U`, `D` | Move the group up or down |
@@ -157,7 +158,8 @@ The arrows or the mouse choose a terminal. `enter` or its number opens the page 
 
 | Key | Item |
 |-----|------|
-| `n` | Give it a new space. The space goes to the group of the shown space, or to `main` when the shown space is on another machine |
+| `F1` - `F9` | Give it a new space in the group with that number. The group of the shown space is chosen when the page opens |
+| `n` | Give it a new space in a new group |
 | `1` - `9` | Give it a space that is there: it becomes a new tab. Only the spaces on the machine of the terminal are in the list |
 
 The shown space does not change. A helper with a space still ends together with the agent that started it,

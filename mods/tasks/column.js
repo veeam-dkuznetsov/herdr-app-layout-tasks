@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, TOOL_LABEL, allIds, attend, childTabs, empty, foldGroup, groupOf, heir, hiddenStatus, hiddenTerminals, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, spaceLabels, step, stops, tabLabel, toggleMark, worst } from "./model.js";
+import { HOME, KEY, MARKS, STACK, TOOL_LABEL, allIds, attend, childTabs, empty, firstTab, foldGroup, groupOf, heir, hiddenStatus, hiddenTerminals, hideTarget, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, qualify, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, spaceLabels, step, stops, tabLabel, terminalName, toggleMark, worst } from "./model.js";
 import { REQUEST, gitOf, mutate, newSpaceId, showFirst, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
@@ -48,6 +48,7 @@ export class Column {
     this.shown = undefined; // the shown space at the last look; undefined before the first one
     this.jumped = null; // the space that the key of the jump chose: showing it is not a choice of the user
     this.prev = typeof shared(PREV) === "string" ? shared(PREV) : null; // the space that was shown before the shown one
+    this.wanted = {}; // space that a hidden terminal gets -> the group that the user chose for it
     this.born = {}; // new space -> { at, active, prev }
     // group -> its space that was shown last. Kept in a shared value, so it lives through a
     // restart of the app and a switch of the layout.
@@ -107,6 +108,10 @@ export class Column {
     for (const s of sp) {
       if (known.has(s.id)) continue;
       if (first) { mainGroup(data).spaces.push(s.id); changed = true; continue; }
+      // A choice of the user; when that group is gone, the space is placed like any new one.
+      const group = this.wanted[s.id];
+      delete this.wanted[s.id];
+      if (group && sendTo(data, s.id, group)) { changed = true; continue; }
       const born = this.born[s.id] ??= { at: now, active: false, prev: this.lastActive };
       born.active ||= s.active;
       const term = termOf(s, terms);
@@ -153,7 +158,7 @@ export class Column {
     if (request) {
       setShared(REQUEST, null);
       if (TOOLS.includes(request.kind)) this.tool(request.kind, request.space, cx);
-      else if (request.kind === "assign") this.assign(request.terminal, request.space, cx);
+      else if (request.kind === "assign") this.assign(request.terminal, request.space, request.group, cx);
     }
     if (this.waiting) cx.notify();
     if (!window()?.visible) return;
@@ -288,16 +293,21 @@ export class Column {
   }
 
   // Gives a hidden terminal a space: the app shows a terminal with the label of a space there, as a
-  // new tab, and makes the space when it does not know the id. The shown space stays.
-  assign(address, space, cx) {
+  // new tab, and makes the space when it does not know the id. The shown space stays. `group`: where a new
+  // space goes; it can not be put there now, because the prune drops an id that the app does not have.
+  assign(address, space, group, cx) {
     const term = terminals().find((x) => x.address === address);
-    const labels = term ? spaceLabels(term, space, newSpaceId(), spaces().find((s) => s.active)?.id ?? null) : null;
+    const fresh = newSpaceId();
+    const id = qualify(machineOf(address), fresh);
+    if (term && !space && group) this.wanted[id] = group;
+    const labels = term ? spaceLabels(term, space, fresh, spaces().find((s) => s.active)?.id ?? null) : null;
     cx.spawn(async () => {
       try {
         if (!labels) throw new Error(term ? "the space is on another machine" : "the terminal has ended");
         const r = await hc(["label", address, ...labels]);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(0, 300) || "hc label failed");
       } catch (e) {
+        delete this.wanted[id];
         notify({ title: `${address} did not get a space`, body: String(e?.message ?? e), level: "error" });
       }
     });
@@ -327,9 +337,16 @@ export class Column {
       // The group with that number (its place in the column, from 1): its space that was shown last.
       const group = data.groups[Number(name.slice(5)) - 1];
       // While the menu is open the keys do not go to a group behind it: on the page "Send to" they
-      // send the space to the group, on the other pages they do nothing.
+      // send the space to the group, on the page of a hidden terminal they give it a space there, on
+      // the other pages they do nothing.
       const open = shared(MENU);
       if (open) {
+        if (open.menu === "assign" && group) {
+          closeOverlay(open.overlay);
+          setShared(MENU, null);
+          this.assign(open.terminal, null, group.id, cx);
+          return;
+        }
         if (open.menu !== "send" || !group || group.id === keyOf(data, open.space)) return;
         closeOverlay(open.overlay);
         setShared(MENU, null);
@@ -386,9 +403,17 @@ export class Column {
     // The menu can not read the places: it gets the names of the spaces of the group.
     const ids = options.menu === "space" ? groupOf(read(shared(KEY)) ?? empty(), options.space)?.spaces ?? [] : [];
     const names = placeNames(spaces().filter((s) => ids.includes(s.id)), this.git);
-    // ... and those of all the spaces, for the page that gives a hidden terminal a space.
+    // What "Hide" takes: from the row of a tab a terminal of that tab, from the row of a space one of its
+    // first tab, from the key the one with the focus.
+    const space = options.menu === "space" ? spaces().find((s) => s.id === options.space) : null;
+    const tab = !space ? null : options.tab ? space.tabs?.find((x) => x.id === options.tab)
+      : click === null ? space.tabs?.find((x) => x.active) : firstTab(space);
+    const address = tab ? hideTarget(tab, panes()) : null;
+    const term = address ? terminals().find((x) => x.address === address) : null;
+    const hide = term ? { terminal: address, name: terminalName(term) } : null;
+    // The names of all the spaces: for the page that gives a hidden terminal a space.
     const places = placeNames(spaces(), this.git);
-    openMenu({ ...options, names, places, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);
+    openMenu({ ...options, names, places, hide, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);
   }
 
   // "repository/branch": the repository in the color of the row, the branch dim.
@@ -455,7 +480,7 @@ export class Column {
       .when(!shown, (el) => el.hover((st) => st.bg(t.hover)))
       .cursor_pointer().tooltip([`Tab ${tab.index}`, name, this.tabs[tab.id]?.place?.cwd].filter(Boolean).join(" · "))
       .on_click(() => { run("space.select", { id: s.id }); run("tab.select", { id: tab.id }); })
-      .on_mouse_down("right", (e) => this.menu({ menu: "space", space: s.id }, e))
+      .on_mouse_down("right", (e) => this.menu({ menu: "space", space: s.id, tab: tab.id }, e))
       .child(this.mark(t, tab.status))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(shown ? t.foreground : t.muted).child(name));
   }
