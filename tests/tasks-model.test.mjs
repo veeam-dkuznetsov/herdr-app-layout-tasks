@@ -271,6 +271,7 @@ console.log("model: all checks passed");
   assert.equal(m.closesSpace("t3", two, [pane("t1", "b"), pane("t3", "d")]), true);
   assert.equal(m.closesSpace("t3", two, [pane(null, "d"), pane("t3", "d")]), false); // a mod stays
   assert.equal(m.closesSpace("gone", two, []), false);
+  assert.deepEqual(["/Users/u/git/x", "/home/u", "/root/a", "/rootfs", "/srv/home/u", null].map(m.tildePath), ["~/git/x", "~", "~/a", "/rootfs", "/srv/home/u", ""]);
   // a new space in a chosen group; the group is empty until the app has the space
   const e = m.empty();
   m.newGroup(e, "new", null, "g9");

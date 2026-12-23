@@ -2,7 +2,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { closeOverlay, panes, props, run, setShared, spaces, terminals } from "herdr";
-import { closesSpace, machineOf, newGroup, renameGroup, terminalName } from "./model.js";
+import { closesSpace, machineOf, newGroup, renameGroup, terminalName, tildePath } from "./model.js";
 import { REQUEST, data, mutate, newGroupId } from "./place.js";
 
 // A button of a dialog; `primary`: the one that Enter presses.
@@ -74,7 +74,7 @@ export class HideDialog {
   render(t) {
     const address = this.options.terminal;
     const term = terminals().find((x) => x.address === address);
-    const place = [term?.foreground?.cwd ?? term?.cwd, machineOf(address)].filter(Boolean).join(" · ");
+    const place = [tildePath(term?.foreground?.cwd ?? term?.cwd), machineOf(address)].filter(Boolean).join(" · ");
     const line = (text) => div().text_size(12.5).text_color(t.muted).child(text);
     return v_flex().id("tasks-hide").track_focus(this.handle)
       .on_key_down((e, cx) => {
@@ -89,8 +89,8 @@ export class HideDialog {
       .child(div().pt(14).text_size(13).font_medium().child(term ? terminalName(term) : address))
       .when(Boolean(place), (el) => el.child(div().pt(3).text_size(11.5).text_color(t.dim).child(place)))
       .child(v_flex().pt(14).gap(4)
-        .child(line("It keeps running. The key h of the menu brings it back."))
-        .when(closesSpace(address, spaces(), panes()), (el) => el.child(line("It is the last one of its space: the space closes."))))
+        .child(line("It keeps running; h in the menu brings it back."))
+        .when(closesSpace(address, spaces(), panes()), (el) => el.child(line("Its space closes: no other terminal there."))))
       .child(h_flex().pt(20).gap(8).justify_end()
         .child(button(t, "tasks-hide-cancel", "Cancel", false, () => this.close()))
         .child(button(t, "tasks-hide-go", "Hide", true, () => this.submit())));

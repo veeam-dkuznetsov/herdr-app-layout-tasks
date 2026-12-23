@@ -296,6 +296,9 @@ export function shellLabel(place, own) {
   return `${place.cwd.replace(/\/+$/, "").split("/").pop()}/`;
 }
 
+// A path with "~" for the home folder, on this computer or on another machine.
+export const tildePath = (path) => String(path ?? "").replace(/^(\/home\/[^/]+|\/Users\/[^/]+|\/root)(?=\/|$)/, "~");
+
 // The options of ssh that take a value.
 const SSH_VALUE = "BbcDEeFIiJLlmOoPpQRSWw";
 

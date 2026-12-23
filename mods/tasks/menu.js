@@ -35,7 +35,7 @@ const present = () => new Set(spaces().map((s) => s.id));
 const named = (group) => group.name || "(no name)";
 
 export function openDialog(dialog, extra) {
-  openOverlay({ mod: "tasks", kind: "dialog", width: 420, props: { dialog, ...extra } });
+  openOverlay({ mod: "tasks", kind: "dialog", width: dialog === "hide" ? 460 : 420, props: { dialog, ...extra } });
 }
 
 function groupItems(group) {
