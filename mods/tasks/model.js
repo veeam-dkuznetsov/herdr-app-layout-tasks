@@ -365,6 +365,13 @@ export function terminalDetail({ term, helper }) {
   return [shellLabel(cwd ? { cwd } : null), machineOf(term.address), helper && `helper of ${terminalName(helper)}`].filter(Boolean).join(" · ");
 }
 
+// The last `rows` lines of the text of a screen, without the empty ones at its end.
+export function screenTail(text, rows) {
+  const lines = String(text ?? "").replace(/\r/g, "").replace(/\t/g, "    ").split("\n").map((line) => line.trimEnd());
+  while (lines.length && !lines.at(-1)) lines.pop();
+  return lines.slice(-rows);
+}
+
 // The labels that give a terminal a space. `space`: an id of the app on the machine of the terminal,
 // or null for a new space with the id `fresh`; `shown`: the shown space, a new one goes to its group. The
 // labels hold ids without the machine. An old tab is dropped: the app makes a new one.

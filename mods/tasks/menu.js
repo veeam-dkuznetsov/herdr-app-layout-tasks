@@ -5,13 +5,16 @@
 // so it can be repeated.
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, openOverlay, panes, props, run, setShared, shared, spaces, terminals } from "herdr";
-import { BUSY, MAIN, MARKS, deleteGroup, foldGroup, groupOf, hiddenStatus, hiddenTerminals, machineOf, moveGroup, moveSpace, readMarks, sendTo, terminalDetail, terminalName, toggleMark } from "./model.js";
+import { closeOverlay, hc, openOverlay, panes, props, setShared, settings, shared, spaces, terminals } from "herdr";
+import { BUSY, MAIN, MARKS, deleteGroup, foldGroup, groupOf, hiddenStatus, hiddenTerminals, machineOf, moveGroup, moveSpace, readMarks, screenTail, sendTo, terminalDetail, terminalName, toggleMark } from "./model.js";
 import { REQUEST, data, mutate, showFirst } from "./place.js";
 
 const ROW = 28, TITLE = 24, LINE = 9, PAD = 5, WIDTH = 240;
-const WIDE = 420; // the pages of the hidden terminals
 const HIGHEST = 560; // a longer page scrolls
+// The pages of the hidden terminals: the list, and the screen of the chosen terminal beside it. About 80
+// columns and 30 lines of it are seen.
+const WIDE = 960, LIST = 380, HIGH = 480, TEXT = 15, READ_EVERY = 1000;
+const wide = (options) => options.menu === "hidden" || options.menu === "assign";
 // shared: the open menu { overlay, menu, space } - its overlay id, its page and its space. The column
 // reads it for the keys that come to it while the menu is open: the key of the menu, F1 to F9.
 export const MENU = "tasks.menu";
@@ -53,7 +56,7 @@ function groupItems(group) {
 function hiddenItems(options) {
   const hidden = hiddenTerminals(terminals(), panes());
   const row = (h, i) => ({ label: terminalName(h.term), detail: terminalDetail(h), status: hiddenStatus(h), key: i < 9 ? String(i + 1) : undefined,
-    page: "assign", with: { terminal: h.term.address } });
+    page: "assign", with: { terminal: h.term.address }, start: options.terminal ? h.term.address === options.terminal : i === 0 });
   const plain = hidden.filter((h) => !h.helper).length;
   return [
     // From the menu of a space there is a way back; from the row of the column there is none.
@@ -77,8 +80,7 @@ function assignItems(options, d) {
   return [
     { label: terminalName(h.term), detail: terminalDetail(h), ...back },
     { line: true },
-    { label: "Peek", key: "p", close: true, action: () => run("terminal.peek", { terminal: options.terminal }) },
-    { label: "New space", key: "n", close: true, action: () => send(null) },
+    { label: "New space", key: "n", start: true, close: true, action: () => send(null) },
     ...d.groups.map((g) => ({ g, here: g.spaces.filter((id) => byId.has(id)) })).filter(({ here }) => here.length).flatMap(({ g, here }) => [
       { title: named(g) },
       ...here.map((id) => ({ label: options.places?.[id] ?? byId.get(id).name, key: ++number <= 9 ? String(number) : undefined, close: true, action: () => send(id) })),
@@ -86,8 +88,8 @@ function assignItems(options, d) {
   ];
 }
 
-// The rows of a page: { label, key?, action | page, close?, detail?, status? } | { title } | { line: true }.
-// `page` opens another page of the menu, `with` are more options for it; `back` is the page that Left and Esc go to.
+// The rows of a page: { label, key?, action | page, close?, detail?, status?, start? } | { title } | { line: true }.
+// `page` opens another page of the menu, `with` are more options for it; `start`: chosen when the page opens; `back` is the page that Left and Esc go to.
 export function menuItems(options) {
   const d = data();
   if (options.menu === "group") {
@@ -142,6 +144,7 @@ export function menuItems(options) {
 }
 
 export function menuHeight(options) {
+  if (wide(options)) return HIGH;
   const items = menuItems(options);
   return Math.min(HIGHEST, 2 * PAD + items.reduce((sum, item) => sum + (item.line ? LINE : item.title ? TITLE : ROW), 0));
 }
@@ -149,7 +152,7 @@ export function menuHeight(options) {
 // `at`: where the popup stands ({ x, y } of the window); the pages of one menu open at the same place.
 export function openMenu(options, at) {
   const place = at ?? options.at;
-  openOverlay({ mod: "tasks", kind: "popup", width: ["hidden", "assign"].includes(options.menu) ? WIDE : WIDTH, height: menuHeight(options),
+  openOverlay({ mod: "tasks", kind: "popup", width: wide(options) ? WIDE : WIDTH, height: menuHeight(options),
     props: { ...options, ...(place ? { at: place } : {}) }, ...(place ? { at: place } : {}) });
 }
 
@@ -164,7 +167,42 @@ export class Menu {
     this.at = -1;
     this.scroll = ScrollHandle.new();
     this.overlay = props()?.overlay ?? null;
+    this.want = null; // the terminal of the preview, set by the render
+    this.seen = null; // { address, lines }: what was read of it
+    this.asked = { address: null, at: 0 };
+    if (wide(options)) cx.timer.every(100, (cx) => this.preview(cx));
     if (this.overlay) setShared(MENU, { overlay: this.overlay, menu: options.menu, space: options.space ?? null });
+  }
+
+  // Reads the screen of the chosen terminal: at once when the choice changes, then once a second. It is only
+  // a read: the terminal keeps its size and does not know about it.
+  preview(cx) {
+    const address = this.want;
+    const now = Date.now();
+    if (!address || (this.asked.address === address && (this.asked.busy || now - this.asked.at < READ_EVERY))) return;
+    const asked = this.asked = { address, at: now, busy: true };
+    cx.spawn(async (cx) => {
+      let lines;
+      try {
+        const r = await hc(["read", address]);
+        lines = r.code === 0 ? screenTail(r.stdout, Math.floor((HIGH - 24) / TEXT)) : null;
+      } catch { lines = null; }
+      asked.busy = false;
+      if (this.want !== address) return;
+      const seen = { address, lines };
+      if (JSON.stringify(seen) === JSON.stringify(this.seen)) return;
+      this.seen = seen;
+      cx.notify();
+    });
+  }
+
+  screen(t) {
+    const lines = this.seen?.address === this.want ? this.seen?.lines : undefined;
+    const note = !this.want || lines === undefined ? "" : lines === null ? "The screen can not be read" : lines.length ? null : "The screen is empty";
+    return v_flex().flex_1().min_w(0).h_full().p(12).overflow_hidden().border_l(1).border_color(t.border).bg(t.background)
+      .font_family(settings().font_family ?? "JetBrains Mono").text_size(11).text_color(t.foreground)
+      .children(note === null ? lines.map((line) => div().h(TEXT).flex_none().w_full().overflow_hidden().whitespace_nowrap().child(line || " "))
+        : [div().text_color(t.dim).child(note)]);
   }
 
   dismiss() { closeOverlay(this.overlay); }
@@ -187,9 +225,11 @@ export class Menu {
     const items = menuItems(this.options);
     const can = items.map((item, i) => (item.action || item.page ? i : -1)).filter((i) => i >= 0);
     if (!can.length) return div().p(10).text_size(12.5).text_color(t.dim).bg(t.popover).child("Nothing to do.");
-    if (!can.includes(this.at)) this.at = can[0];
+    if (!can.includes(this.at)) this.at = Math.max(can[0], items.findIndex((item) => item.start));
+    const both = wide(this.options);
+    this.want = !both ? null : this.options.menu === "assign" ? this.options.terminal : items[this.at].with?.terminal ?? null;
     const back = items.find((item) => item.key === "left");
-    return v_flex().id("tasks-menu").track_focus(this.focus).w_full().max_h(HIGHEST).p(PAD).overflow_y_scrollbar().track_scroll(this.scroll).bg(t.popover).text_size(12.8)
+    const list = v_flex().id("tasks-menu").track_focus(this.focus).when(both, (el) => el.w(LIST).flex_none().h_full()).when(!both, (el) => el.w_full().max_h(HIGHEST)).p(PAD).overflow_y_scrollbar().track_scroll(this.scroll).bg(t.popover).text_size(12.8)
       .on_key_down((e, cx) => {
         const key = keyOf(e);
         const byKey = key ? items.find((item) => item.key === key) : null;
@@ -215,11 +255,14 @@ export class Menu {
         return h_flex().id(`tasks-menu-${i}`).h(ROW).flex_none().px(8).gap(9).rounded(7).items_center()
           .text_color(item === back ? t.muted : t.foreground).when(i === this.at, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover)).cursor_pointer()
           .on_click((_e, cx) => { this.at = i; this.pick(item); cx.notify(); })
+          // The mouse over a terminal shows it in the preview.
+          .when(Boolean(item.with), (el) => el.on_hover((over, cx) => { if (over && this.at !== i) { this.at = i; cx.notify(); } }))
           .when("status" in item, (el) => el.child(div().size(8).flex_none().rounded(4)
             .when(Boolean(item.status), (dot) => dot.bg(item.status === "working" ? t.ansi2 : t[item.status] ?? t.dim))))
           .child(div().flex_1().min_w(0).truncate().child(item.label))
-          .when(Boolean(item.detail), (el) => el.child(div().flex_initial().min_w(0).max_w(220).truncate().text_size(11).text_color(t.dim).child(item.detail)))
+          .when(Boolean(item.detail), (el) => el.child(div().flex_initial().min_w(0).max_w(180).truncate().text_size(11).text_color(t.dim).child(item.detail)))
           .when(Boolean(hint), (el) => el.child(div().flex_none().w(22).text_size(11).text_color(t.dim).child(hint)));
       }));
+    return both ? h_flex().w_full().h(HIGH).items_start().bg(t.popover).child(list).child(this.screen(t)) : list;
   }
 }

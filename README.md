@@ -151,12 +151,12 @@ letter is the key alone. An upper case letter is the key with Shift. Moves keep 
 | `U`, `D` | Move the group up or down |
 | `f` | Fold or unfold the group |
 
-The list of the hidden terminals has the plain ones first, then the helpers of agents. `1` - `9` choose a
-terminal. The next page says what to do with it:
+The list of the hidden terminals has the plain ones first, then the helpers of agents. Beside it is the end
+of the screen of the chosen terminal, as text without colors. It is read again every second, and long lines are cut.
+The arrows or the mouse choose a terminal. `enter` or its number opens the page that gives it a space:
 
 | Key | Item |
 |-----|------|
-| `p` | Peek: the app shows the terminal in a window over the tab |
 | `n` | Give it a new space. The space goes to the group of the shown space, or to `main` when the shown space is on another machine |
 | `1` - `9` | Give it a space that is there: it becomes a new tab. Only the spaces on the machine of the terminal are in the list |
 

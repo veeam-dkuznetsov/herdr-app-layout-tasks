@@ -256,5 +256,8 @@ console.log("model: all checks passed");
   assert.deepEqual(m.spaceLabels(T("h/t7"), null, "new", "h/sp2"), ["herdr.space=new", "herdr.tab=", "wt.from=sp2"]);
   assert.deepEqual(m.spaceLabels(T("t3"), null, "new", "h/sp2"), ["herdr.space=new", "herdr.tab="]);
   assert.deepEqual(m.spaceLabels(T("t3", { labels: { "wt.from": "sp9" } }), null, "new", "sp2"), ["herdr.space=new", "herdr.tab="]);
+  assert.deepEqual(m.screenTail("a  \r\n\tb\n\nc\n  \n\n", 3), ["    b", "", "c"]);
+  assert.deepEqual(m.screenTail("\n\n", 3), []);
+  assert.deepEqual(m.screenTail(undefined, 3), []);
   console.log("model: hidden terminals passed");
 }
