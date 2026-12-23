@@ -1,13 +1,17 @@
 // Where the work of a space is, and the data calls that every part of the mod shares.
 import { exec, hc, setShared, shared, terminals } from "herdr";
-import { KEY, bare, empty, machineOf, read } from "./model.js";
+import { KEY, bare, empty, firstTab, machineOf, read } from "./model.js";
 
-// The first terminal of a space: the labels hold the id of the space without the machine.
+// The first terminal of a space, from its first tab when that has one: the row of the space stands
+// for that tab. The labels hold the ids of the space and of the tab without the machine.
 export function termOf(space, terms) {
   const machine = space.machine ?? null;
   const id = bare(space.id);
   const mine = terms.filter((t) => t.state === "live" && machineOf(t.address) === machine && t.labels?.["herdr.space"] === id);
-  return mine.find((t) => !t.parent) ?? mine[0] ?? null;
+  const tab = firstTab(space);
+  const inFirst = tab ? mine.filter((t) => t.labels?.["herdr.tab"] === bare(tab.id)) : [];
+  const from = inFirst.length ? inFirst : mine;
+  return from.find((t) => !t.parent) ?? from[0] ?? null;
 }
 
 // The folder of the foreground program of the first terminal: the shell stays where it was

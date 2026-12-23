@@ -157,3 +157,22 @@ console.log("model: all checks passed");
   assert.equal(m.homeFolder(undefined), null);
   console.log("model: new home passed");
 }
+
+// the tabs: the first one is the space, the others are its children
+{
+  const s = { status: "blocked", tabs: [{ id: "1", status: "idle" }, { id: "2", status: "blocked" }] };
+  assert.equal(m.firstTab(s).id, "1");
+  assert.deepEqual(m.childTabs(s).map((x) => x.id), ["2"]);
+  assert.equal(m.rowStatus(s), "idle");
+  assert.equal(m.firstTab({}), null);
+  assert.deepEqual(m.childTabs({}), []);
+  assert.equal(m.rowStatus({ status: "done", tabs: [] }), "done");
+  const shell = { title: "~/x", program: { name: "zsh", agent: false } };
+  const agent = (title) => ({ title, program: { name: "Claude Code", agent: true } });
+  assert.equal(m.tabLabel({ named: true, name: "logs" }, [agent("x")]), "logs");
+  assert.equal(m.tabLabel({ named: false, name: "2" }, [shell]), "zsh");
+  assert.equal(m.tabLabel({ named: false, name: "2" }, [shell, agent("\u2733 Fix the test")]), "Fix the test");
+  assert.equal(m.tabLabel({ named: false, name: "2" }, [agent("\u2733 ")]), "Claude Code");
+  assert.equal(m.tabLabel({ named: false, name: "2" }, []), "Terminal");
+  console.log("model: tabs passed");
+}

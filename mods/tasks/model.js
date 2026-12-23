@@ -233,6 +233,23 @@ export function homeFolder(stdout) {
   return line.startsWith("/") ? line : null;
 }
 
+// The first tab of a space is the space itself (its row); the other tabs are the rows under it.
+export const firstTab = (space) => space.tabs?.[0] ?? null;
+export const childTabs = (space) => space.tabs?.slice(1) ?? [];
+
+// The status for the row of a space: the one of its first tab, because the other tabs show theirs.
+export const rowStatus = (space) => (firstTab(space) ? firstTab(space).status : space.status);
+
+// The text of the row of a tab. A name that the user gave stays; else the title of its agent
+// without the status sign before it, else the name of its program. `mine`: the panes of the tab.
+export function tabLabel(tab, mine) {
+  if (tab.named) return tab.name;
+  const lead = mine.find((p) => p.program?.agent) ?? mine[0];
+  const program = lead?.program?.name || "Terminal";
+  if (!lead?.program?.agent) return program;
+  return (lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, "").trim() || program;
+}
+
 // The neighbour of `current` in `list` (wraps); the first or the last one when `current` is not there.
 export function step(list, current, delta) {
   if (!list.length) return null;

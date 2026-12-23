@@ -77,8 +77,10 @@ To go back: delete the links, and move the `.bak` files back.
   `main`. A group stays until you delete it. Its spaces then go to `main`.
 - A row shows `repository/branch` of the place where the program of the space works. If the place is
   not a repository, the row shows the name of the space. The tooltip shows the space, the machine and
-  the folder. The row has the status mark of the agent, "!" when the space has more than one tab, and a
-  mark when the space is on another machine.
+  the folder. The row has the status mark of the agent and a mark when the space is on another machine.
+- The row of a space is also its first tab: a click shows that tab, and the status mark is the one of
+  that tab. The other tabs are rows under the space, one level deeper. Such a row shows the name of the
+  tab. If the tab has no name of its own, it shows the title of its agent or the name of its program.
 - The status marks: a green dot (an agent works), a red dot (it is blocked), a blue dot (it is done),
   a small grey dot (idle). The mark "needs attention" (see the keys) is a ring with a dot.
 - A new space goes to the group of the space that its terminal names in the label `wt.from`. If there
@@ -94,7 +96,7 @@ To go back: delete the links, and move the `.bak` files back.
 | Key | Command | What it does |
 |-----|---------|--------------|
 | `f1` - `f9` | `tasks.group1` - `tasks.group9` | Go to the group with that number: its space that was shown last, or its first space |
-| `alt-tab`, `alt-shift-tab`, `cmd-alt-]`, `cmd-alt-[` | `tasks.next`, `tasks.prev` | The next and the previous space. They go over all spaces of the column, or round the group of the shown space (the setting `cycle`) |
+| `alt-tab`, `alt-shift-tab`, `cmd-alt-]`, `cmd-alt-[` | `tasks.next`, `tasks.prev` | The next and the previous space, at its first tab. They go over all spaces of the column, or round the group of the shown space (the setting `cycle`) |
 | `f10` | `tasks.mark` | Put the mark "needs attention" on the shown space, or take it off |
 | `f11` | `tasks.back` | Go to the space that was shown before this one |
 | `f12` | `tasks.attention` | Go to the newest space whose agent asked for you (blocked or done) and that you have not shown since. If there is none, go to the space "home" |
@@ -106,6 +108,8 @@ To go back: delete the links, and move the `.bak` files back.
 
 The key `f12` of the section `global` switches to this layout. In this layout `f12` is
 `tasks.attention`. To leave the layout, use the layout switch of the app (`layout.switch`).
+
+The keys of the app for the tabs (`ctrl-tab`, `ctrl-shift-tab`) go over all tabs of the shown space.
 
 A key of the mod works only while the column is shown. `cmd-b` hides the column.
 

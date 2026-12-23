@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, allIds, attend, empty, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, look, machineOf, mainGroup, neighbourGroup, place, prune, read, readMarks, readStack, round, settleMarks, step, stops, toggleMark } from "./model.js";
+import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, firstTab, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, look, machineOf, mainGroup, neighbourGroup, place, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
 import { REQUEST, gitOf, mutate, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
@@ -30,6 +30,13 @@ const findNode = (node, id) => {
   return null;
 };
 
+// Shows a space at its first tab: the row of the space stands for that tab.
+const showFirst = (space) => {
+  run("space.select", { id: space.id });
+  const first = firstTab(space);
+  if (first && !first.active) run("tab.select", { id: first.id });
+};
+
 export class Column {
   constructor(cx, options = {}) {
     this.options = options; // the props of the block; the settings file is laid over them
@@ -41,6 +48,7 @@ export class Column {
     this.asked = new Set(); // spaces whose read runs now
     this.live = {}; // space -> the folder and the branch of its terminal as the app gave them at the last look
     this.status = {}; // space -> its status at the last look
+    this.tabNames = {}; // tab -> the text of its row, for the tabs after the first one
     this.marks = {}; // the manual marks at the last render
     this.shown = undefined; // the shown space at the last look; undefined before the first one
     this.jumped = null; // the space that the key of the jump chose: showing it is not a choice of the user
@@ -163,6 +171,11 @@ export class Column {
     for (const id of Object.keys(this.status)) if (!sp.some((s) => s.id === id)) delete this.status[id];
     const terms = terminals();
     const all = panes();
+    // Read here and not in the render: the title of a working agent changes all the time (its
+    // status sign), and only a change of the text that is left may draw the column again.
+    const names = {};
+    for (const s of sp) for (const tab of childTabs(s)) names[tab.id] = tabLabel(tab, all.filter((p) => p.tab === tab.id));
+    if (JSON.stringify(names) !== JSON.stringify(this.tabNames)) { this.tabNames = names; cx.notify(); }
     for (const id of Object.keys(this.live)) if (!sp.some((s) => s.id === id)) delete this.live[id];
     for (const s of sp) {
       const ended = this.status[s.id] === "working" && s.status !== "working";
@@ -259,9 +272,10 @@ export class Column {
     const { data, sp, present, active } = this.sync();
     if (name === "next" || name === "prev") {
       // The setting `cycle` of the block in the layout: "all" goes over every space of the column,
-      // "group" (the default) stays in the group of the shown space.
+      // "group" (the default) stays in the group of the shown space. The keys go to the first tab
+      // of a space; the other tabs have the keys of the app (tab.next, tab.prev).
       const id = step(round(data, present, active, this.cycle === "all"), active, name === "next" ? 1 : -1);
-      if (id && id !== active) run("space.select", { id });
+      if (id && id !== active) showFirst(sp.find((s) => s.id === id));
     } else if (name === "next_task" || name === "prev_task") {
       const all = stops(data, present);
       const keys = all.map((s) => s.key);
@@ -355,23 +369,38 @@ export class Column {
     return slot;
   }
 
+  // The row of a space is also the row of its first tab: the background of the shown row is here
+  // only while that tab is shown, else it is on the row of the shown tab.
   row(t, s) {
-    const tabs = s.tabs?.length ?? 0;
+    const shown = s.active && !childTabs(s).some((tab) => tab.active);
     const cwd = this.git[s.id]?.cwd;
     return h_flex().id(`tasks-space-${s.id}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7)
-      .when(s.active, (el) => el.bg(t.selected))
-      .when(!s.active, (el) => el.hover((st) => st.bg(t.hover)))
+      .when(shown, (el) => el.bg(t.selected))
+      .when(!shown, (el) => el.hover((st) => st.bg(t.hover)))
       .cursor_pointer().tooltip([s.name, s.machine, cwd].filter(Boolean).join(" · "))
-      .on_click(() => run("space.select", { id: s.id }))
+      .on_click(() => showFirst(s))
       .on_mouse_down("right", (e) => this.menu({ menu: "space", space: s.id }, e))
-      .child(this.mark(t, look(this.marks, s.id, s.status), s.id === this.home && !s.active))
+      .child(this.mark(t, look(this.marks, s.id, rowStatus(s)), s.id === this.home && !s.active))
       .child(this.label(t, s))
-      .when(tabs > 1, (el) => el.child(div().flex_none().font_bold().text_color(t.blocked).child("!")))
       // A space of another machine: a mark at the right end (its name is in the tooltip). It is
       // the character U+F0318 (nf-md-lan-connect, two computers on a line) of a Nerd Font, so it
       // needs such a terminal font. It was chosen after U+F08C0 "SSH" and U+EB3A.
       .when(Boolean(s.machine), (el) => el.child(div().flex_none().font_family(settings().font_family ?? "JetBrains Mono")
         .text_size(13).text_color(t.dim).opacity(0.35).child("\u{F0318}")));
+  }
+
+  // A tab after the first one: a row one level under the row of its space.
+  tabRow(t, s, tab) {
+    const shown = s.active && tab.active;
+    const name = this.tabNames[tab.id] ?? (tab.named ? tab.name : "Terminal");
+    return h_flex().id(`tasks-tab-${tab.id}`).h(24).flex_none().ml(21).px(8).gap(7).items_center().rounded(7)
+      .when(shown, (el) => el.bg(t.selected))
+      .when(!shown, (el) => el.hover((st) => st.bg(t.hover)))
+      .cursor_pointer().tooltip(`Tab ${tab.index} · ${name}`)
+      .on_click(() => { run("space.select", { id: s.id }); run("tab.select", { id: tab.id }); })
+      .on_mouse_down("right", (e) => this.menu({ menu: "space", space: s.id }, e))
+      .child(this.mark(t, tab.status))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(shown ? t.foreground : t.muted).child(name));
   }
 
   // The spaces of a list that are not in spaces(): their machine is loading or away.
@@ -406,7 +435,8 @@ export class Column {
     this.marks = readMarks(shared(MARKS));
     this.home = shared(HOME) ?? null;
     const byId = new Map(sp.map((s) => [s.id, s]));
-    const rows = (ids) => ids.filter((id) => byId.has(id)).map((id) => this.row(t, byId.get(id)));
+    const rows = (ids) => ids.filter((id) => byId.has(id)).map((id) => byId.get(id))
+      .flatMap((s) => [this.row(t, s), ...childTabs(s).map((tab) => this.tabRow(t, s, tab))]);
     const children = [];
     for (const [number, group] of data.groups.entries()) {
       const here = group.spaces.filter((id) => byId.has(id)).map((id) => byId.get(id));
