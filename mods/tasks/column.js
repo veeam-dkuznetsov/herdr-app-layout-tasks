@@ -3,7 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, TOOL_LABEL, allIds, attend, childTabs, empty, firstTab, foldGroup, groupOf, heir, hiddenStatus, hiddenTerminals, hideTarget, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, qualify, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, spaceLabels, step, stops, tabLabel, terminalName, toggleMark, worst } from "./model.js";
+import { HOME, KEY, MARKS, STACK, TOOL_LABEL, allIds, attend, childTabs, empty, firstTab, foldGroup, groupOf, heir, hiddenStatus, hiddenTerminals, hideTarget, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, qualify, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, spaceLabels, step, stops, tabLabel, toggleMark, worst } from "./model.js";
 import { REQUEST, gitOf, mutate, newSpaceId, showFirst, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
@@ -408,9 +408,7 @@ export class Column {
     const space = options.menu === "space" ? spaces().find((s) => s.id === options.space) : null;
     const tab = !space ? null : options.tab ? space.tabs?.find((x) => x.id === options.tab)
       : click === null ? space.tabs?.find((x) => x.active) : firstTab(space);
-    const address = tab ? hideTarget(tab, panes()) : null;
-    const term = address ? terminals().find((x) => x.address === address) : null;
-    const hide = term ? { terminal: address, name: terminalName(term) } : null;
+    const hide = tab ? hideTarget(tab, panes()) : null;
     // The names of all the spaces: for the page that gives a hidden terminal a space.
     const places = placeNames(spaces(), this.git);
     openMenu({ ...options, names, places, hide, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);

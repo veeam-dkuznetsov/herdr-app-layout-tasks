@@ -352,6 +352,13 @@ export function hideTarget(tab, panes) {
   return (mine.find((p) => p.focused) ?? leadPane(mine))?.terminal ?? null;
 }
 
+// Is this terminal the only pane of its space? The app closes a space without a pane.
+export function closesSpace(address, spaces, panes) {
+  const tab = panes.find((p) => p.terminal === address)?.tab;
+  const tabs = spaces.find((s) => s.tabs?.some((x) => x.id === tab))?.tabs.map((x) => x.id) ?? [];
+  return tabs.length > 0 && panes.filter((p) => tabs.includes(p.tab)).length === 1;
+}
+
 // The status of a hidden terminal. A helper is never "done": it reports to its parent, as in the
 // lists of the app.
 export function hiddenStatus({ term, helper }) {

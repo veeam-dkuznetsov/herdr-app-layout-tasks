@@ -146,7 +146,7 @@ letter is the key alone. An upper case letter is the key with Shift. Moves keep 
 | `s` | Send the space to another group. The key of a group is `F1` - `F9`, the same as to go to it, and `n` is a new group. On the other pages of the menu `F1` - `F9` do nothing, except on the page of a hidden terminal |
 | `g` | lazygit over the terminal (only in a work tree) |
 | `y` | yazi over the terminal |
-| `H` | Hide a terminal: it goes on without a space, and `h` brings it back. From the key `ctrl-b` it is the terminal with the focus, from a right-click one of that row. A space without a terminal closes |
+| `H` | Hide a terminal, after a question that names it (`enter`: yes, `esc`: no): it goes on without a space, and `h` brings it back. From the key `ctrl-b` it is the terminal with the focus, from a right-click one of that row. A space without a terminal closes |
 | `h` | The hidden terminals (only when there is one) |
 | `r` | Rename the group |
 | `U`, `D` | Move the group up or down |

@@ -5,7 +5,7 @@
 // so it can be repeated.
 import { div } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, hc, openOverlay, panes, props, run, setShared, settings, shared, spaces, terminals } from "herdr";
+import { closeOverlay, hc, openOverlay, panes, props, setShared, settings, shared, spaces, terminals } from "herdr";
 import { BUSY, MAIN, MARKS, deleteGroup, foldGroup, groupOf, hiddenStatus, hiddenTerminals, machineOf, moveGroup, moveSpace, readMarks, screenTail, sendTo, terminalDetail, terminalName, toggleMark } from "./model.js";
 import { REQUEST, data, mutate, showFirst } from "./place.js";
 
@@ -147,7 +147,7 @@ export function menuItems(options) {
     ...(options.yazi ? [{ label: "yazi", key: "y", close: true, action: () => setShared(REQUEST, { kind: "yazi", space: id, at: Date.now() }) }] : []),
     ...(hidden || options.hide ? [{ line: true }] : []),
     // It goes on in the background; the list of the hidden terminals brings it back.
-    ...(options.hide ? [{ label: `Hide ${options.hide.name}`, key: "H", close: true, action: () => run("terminal.park", { terminal: options.hide.terminal }) }] : []),
+    ...(options.hide ? [{ label: "Hide terminal…", key: "H", close: true, action: () => openDialog("hide", { terminal: options.hide }) }] : []),
     ...(hidden ? [{ label: `Hidden terminals (${hidden})`, key: "h", hint: "h ›", page: "hidden" }] : []),
     ...(group ? [{ line: true }, { title: named(group) }, ...groupItems(group)] : []),
   ];

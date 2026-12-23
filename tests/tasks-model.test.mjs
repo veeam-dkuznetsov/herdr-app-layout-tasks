@@ -266,6 +266,11 @@ console.log("model: all checks passed");
   assert.equal(m.hideTarget({ id: "b" }, [...split, pane("t4", "b", { focused: true })]), "t4");
   assert.equal(m.hideTarget({ id: "b" }, [pane(null, "b")]), null);
   assert.equal(m.hideTarget(null, split), null);
+  const two = [{ id: "x", tabs: [{ id: "b" }, { id: "c" }] }, { id: "y", tabs: [{ id: "d" }] }];
+  assert.equal(m.closesSpace("t1", two, [pane("t1", "b"), pane("t2", "c"), pane("t3", "d")]), false);
+  assert.equal(m.closesSpace("t3", two, [pane("t1", "b"), pane("t3", "d")]), true);
+  assert.equal(m.closesSpace("t3", two, [pane(null, "d"), pane("t3", "d")]), false); // a mod stays
+  assert.equal(m.closesSpace("gone", two, []), false);
   // a new space in a chosen group; the group is empty until the app has the space
   const e = m.empty();
   m.newGroup(e, "new", null, "g9");
