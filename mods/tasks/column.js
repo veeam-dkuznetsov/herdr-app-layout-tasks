@@ -3,8 +3,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, foldGroup, groupOf, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
-import { REQUEST, gitOf, mutate, showFirst, tabPlace, termOf } from "./place.js";
+import { HOME, KEY, MARKS, STACK, TOOL_LABEL, allIds, attend, childTabs, empty, foldGroup, groupOf, heir, hiddenStatus, hiddenTerminals, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, read, readMarks, readStack, round, rowStatus, sendTo, settleMarks, spaceLabels, step, stops, tabLabel, toggleMark, worst } from "./model.js";
+import { REQUEST, gitOf, mutate, newSpaceId, showFirst, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
 
@@ -153,6 +153,7 @@ export class Column {
     if (request) {
       setShared(REQUEST, null);
       if (TOOLS.includes(request.kind)) this.tool(request.kind, request.space, cx);
+      else if (request.kind === "assign") this.assign(request.terminal, request.space, cx);
     }
     if (this.waiting) cx.notify();
     if (!window()?.visible) return;
@@ -261,8 +262,8 @@ export class Column {
   }
 
   // A program for the place of a space (lazygit, yazi), in a window over the terminal. It runs in
-  // a terminal of its own on the machine of the space (no label, so it is not a space); when the
-  // program ends, the terminal and the window go. lazygit only where there is a work tree.
+  // a terminal of its own on the machine of the space (no label of a space, so it is not one; the label
+  // TOOL_LABEL keeps it out of the hidden terminals); when the program ends, the terminal and the window go. lazygit only where there is a work tree.
   tool(program, id, cx) {
     const space = spaces().find((s) => s.id === id);
     const place = this.git[id];
@@ -273,7 +274,7 @@ export class Column {
         // One at a time: the one before can live on when its window was closed by a layout switch.
         if (this.lazy) await hc(["kill", this.lazy]).catch(() => {});
         const on = space.machine ?? null;
-        const r = await hc(["run", "--json", "--bg", "--no-parent", "--rm", "--cwd", place.cwd, ...(on ? ["--on", on] : []), "--", program]);
+        const r = await hc(["run", "--json", "--bg", "--no-parent", "--rm", "--label", `${TOOL_LABEL}=${program}`, "--cwd", place.cwd, ...(on ? ["--on", on] : []), "--", program]);
         const address = r.code === 0 ? JSON.parse(r.stdout).address : null;
         if (!address) throw new Error((r.stderr || r.stdout).trim().slice(0, 300) || "no terminal");
         this.lazy = address;
@@ -282,6 +283,22 @@ export class Column {
         // No pane.focus here: for a terminal of an overlay the command fails with a notification.
       } catch (e) {
         notify({ title: `${program} did not start`, body: String(e?.message ?? e), level: "error" });
+      }
+    });
+  }
+
+  // Gives a hidden terminal a space: the app shows a terminal with the label of a space there, as a
+  // new tab, and makes the space when it does not know the id. The shown space stays.
+  assign(address, space, cx) {
+    const term = terminals().find((x) => x.address === address);
+    const labels = term ? spaceLabels(term, space, newSpaceId(), spaces().find((s) => s.active)?.id ?? null) : null;
+    cx.spawn(async () => {
+      try {
+        if (!labels) throw new Error(term ? "the space is on another machine" : "the terminal has ended");
+        const r = await hc(["label", address, ...labels]);
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(0, 300) || "hc label failed");
+      } catch (e) {
+        notify({ title: `${address} did not get a space`, body: String(e?.message ?? e), level: "error" });
       }
     });
   }
@@ -369,7 +386,9 @@ export class Column {
     // The menu can not read the places: it gets the names of the spaces of the group.
     const ids = options.menu === "space" ? groupOf(read(shared(KEY)) ?? empty(), options.space)?.spaces ?? [] : [];
     const names = placeNames(spaces().filter((s) => ids.includes(s.id)), this.git);
-    openMenu({ ...options, names, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);
+    // ... and those of all the spaces, for the page that gives a hidden terminal a space.
+    const places = placeNames(spaces(), this.git);
+    openMenu({ ...options, names, places, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);
   }
 
   // "repository/branch": the repository in the color of the row, the branch dim.
@@ -454,7 +473,7 @@ export class Column {
   // `number`: the place of the group in the column, from 1; it changes when the group moves.
   // Only the first nine groups have one: the keys of the jump end at 9.
   heading(t, group, here, active, number) {
-    const worst = ["blocked", "done", "marked", "working", "idle"].find((st) => here.some((s) => look(this.marks, s.id, s.status) === st));
+    const urgent = worst(here.map((s) => look(this.marks, s.id, s.status)));
     const shown = group.folded && here.some((s) => s.id === active);
     return h_flex().id(`tasks-group-${group.id}`).h(28).mt(8).flex_none().px(8).gap(6).items_center().rounded(7)
       .text_size(13).font_family(settings().font_family ?? "JetBrains Mono").font_semibold().text_color(t.accent)
@@ -465,7 +484,17 @@ export class Column {
       .when(number <= 9, (el) => el.child(h_flex().h(17).min_w(17).px(3).flex_none().rounded(4).bg(t.ansi3).items_center().justify_center()
         .text_size(11.5).font_bold().text_color(t.background).child(String(number))))
       .child(div().flex_1().min_w(0).truncate().child((group.name || "(no name)").toUpperCase()))
-      .when(Boolean(group.folded), (el) => el.child(div().flex_none().child(String(here.length))).child(this.mark(t, worst)));
+      .when(Boolean(group.folded), (el) => el.child(div().flex_none().child(String(here.length))).child(this.mark(t, urgent)));
+  }
+
+  // The terminals without a space: how many there are, under the groups. It does not scroll away.
+  hiddenRow(t, hidden) {
+    const count = hidden.length;
+    return h_flex().id("tasks-hidden").h(28).mx(8).mb(8).px(8).gap(7).flex_none().items_center().rounded(7)
+      .hover((st) => st.bg(t.hover)).cursor_pointer().tooltip("Live terminals without a space. Click: the list")
+      .on_click((e) => this.menu({ menu: "hidden" }, e))
+      .child(this.mark(t, worst(hidden.map(hiddenStatus))))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(`${count} hidden terminal${count === 1 ? "" : "s"}`));
   }
 
   render(t) {
@@ -482,7 +511,9 @@ export class Column {
       if (!group.folded) children.push(...rows(group.spaces));
       children.push(...this.missing(t, group.spaces, present, group.id));
     }
-    return v_flex().id("tasks-column").size_full().min_h(0).px(8).pb(8).text_size(13)
-      .overflow_y_scrollbar().children(children);
+    const hidden = hiddenTerminals(terminals(), panes());
+    return v_flex().size_full().min_h(0).text_size(13)
+      .child(v_flex().id("tasks-column").flex_1().min_h(0).w_full().px(8).pb(8).overflow_y_scrollbar().children(children))
+      .when(hidden.length > 0, (el) => el.child(this.hiddenRow(t, hidden)));
   }
 }

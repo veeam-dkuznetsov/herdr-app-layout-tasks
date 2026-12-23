@@ -93,6 +93,9 @@ To go back: delete the links, and move the `.bak` files back.
   is no label, it goes to the group of the space that was shown when it appeared. If there was none, it
   goes to `main`. A tool that starts terminals can set the label, for example
   `hc run --label wt.from=<id of the space> ...`. The id is the one without the name of the machine.
+- **Hidden terminals.** A live terminal without a space is not on the screen of the app: a terminal of
+  `hc run --bg`, or a helper that an agent started. When there is one, the row "N hidden terminals" is under the
+  groups, with the most urgent status mark. It counts the helpers too. A click on it shows the list (see the menu).
 - The groups and the other data are in the shared values of the app (`shared.json`): `tasks.groups`,
   `tasks.last`, `tasks.marks`, `tasks.stack`, `tasks.home`, `tasks.prev`. The repository has none of
   them.
@@ -143,9 +146,22 @@ letter is the key alone. An upper case letter is the key with Shift. Moves keep 
 | `s` | Send the space to another group. The key of a group is `F1` - `F9`, the same as to go to it, and `n` is a new group. On the other pages of the menu `F1` - `F9` do nothing |
 | `g` | lazygit over the terminal (only in a work tree) |
 | `y` | yazi over the terminal |
+| `h` | The hidden terminals (only when there is one) |
 | `r` | Rename the group |
 | `U`, `D` | Move the group up or down |
 | `f` | Fold or unfold the group |
+
+The list of the hidden terminals has the plain ones first, then the helpers of agents. `1` - `9` choose a
+terminal. The next page says what to do with it:
+
+| Key | Item |
+|-----|------|
+| `p` | Peek: the app shows the terminal in a window over the tab |
+| `n` | Give it a new space. The space goes to the group of the shown space, or to `main` when the shown space is on another machine |
+| `1` - `9` | Give it a space that is there: it becomes a new tab. Only the spaces on the machine of the terminal are in the list |
+
+The shown space does not change. A helper with a space still ends together with the agent that started it,
+unless it was started with `--outlive-parent`.
 
 ## Settings
 

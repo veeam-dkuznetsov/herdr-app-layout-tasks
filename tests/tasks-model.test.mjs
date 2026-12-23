@@ -227,3 +227,34 @@ console.log("model: all checks passed");
   assert.equal(m.nextTab(undefined, 1), null);
   console.log("model: tabs passed");
 }
+{
+  // the terminals without a space
+  const T = (address, more = {}) => ({ address, state: "live", labels: {}, parent: null, status: null, program: { name: "fish", shell: true }, ...more });
+  const agent = { key: "claude", name: "Claude Code", agent: true };
+  const terms = [
+    T("t1", { labels: { "herdr.space": "sp1" }, program: agent, title: "✳ Parent" }),
+    T("t2", { parent: "t1", status: "done", cwd: "/x/logs" }), // a helper
+    T("t3", { cwd: "/x/logs/" }),
+    T("t4", { state: "finished" }),
+    T("t5", { labels: { "tasks.tool": "yazi" } }),
+    T("t6"), // it has a pane
+    T("h/t7", { parent: "h/gone", status: "done", cwd: "/home/u" }), // the parent is gone: a plain one
+    T("t8", { parent: "t2", status: "error" }), // a helper of a helper
+  ];
+  const hidden = m.hiddenTerminals(terms, [{ terminal: "t1" }, { terminal: "t6" }]);
+  assert.deepEqual(hidden.map((h) => [h.term.address, h.helper?.address ?? null]), [["t3", null], ["h/t7", null], ["t2", "t1"], ["t8", "t2"]]);
+  assert.deepEqual(hidden.map(m.hiddenStatus), [null, "done", "idle", "blocked"]);
+  assert.equal(m.worst(hidden.map(m.hiddenStatus)), "blocked");
+  assert.equal(m.worst([null, undefined]), null);
+  assert.deepEqual(hidden.map(m.terminalDetail), ["logs/", "~/ · h", "logs/ · helper of Parent", "helper of fish"]);
+  assert.equal(m.terminalName(T("t9", { name: "rev", program: agent, title: "x" })), "rev");
+  assert.equal(m.terminalName(T("t9", { program: null })), "t9");
+  // the labels: ids without the machine, never a space of another machine
+  assert.deepEqual(m.spaceLabels(T("t3"), "sp1", "new", "sp2"), ["herdr.space=sp1", "herdr.tab="]);
+  assert.deepEqual(m.spaceLabels(T("h/t7"), "h/sp1", "new", null), ["herdr.space=sp1", "herdr.tab="]);
+  assert.equal(m.spaceLabels(T("h/t7"), "sp1", "new", null), null);
+  assert.deepEqual(m.spaceLabels(T("h/t7"), null, "new", "h/sp2"), ["herdr.space=new", "herdr.tab=", "wt.from=sp2"]);
+  assert.deepEqual(m.spaceLabels(T("t3"), null, "new", "h/sp2"), ["herdr.space=new", "herdr.tab="]);
+  assert.deepEqual(m.spaceLabels(T("t3", { labels: { "wt.from": "sp9" } }), null, "new", "sp2"), ["herdr.space=new", "herdr.tab="]);
+  console.log("model: hidden terminals passed");
+}

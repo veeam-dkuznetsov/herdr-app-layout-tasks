@@ -328,6 +328,54 @@ export function sshLabel(target, title) {
   return more ? `${target.host}: ${more}` : target.host;
 }
 
+// The label of a terminal that the column started for a window over the space (lazygit, yazi).
+export const TOOL_LABEL = "tasks.tool";
+
+// The live terminals that the window does not show: they have no space and no pane. First the plain
+// ones, then the helpers (`helper`: the terminal that started it still lives). A helper of a helper is a helper.
+// `terms`: terminals() of the app; `panes`: panes(), a pane made a moment ago can be without the label.
+export function hiddenTerminals(terms, panes) {
+  const live = new Map(terms.filter((t) => t.state === "live").map((t) => [t.address, t]));
+  const shown = new Set(panes.map((p) => p.terminal));
+  const hidden = [...live.values()]
+    .filter((t) => !t.labels?.["herdr.space"] && !t.labels?.[TOOL_LABEL] && !shown.has(t.address))
+    .map((t) => ({ term: t, helper: live.get(t.parent) ?? null }));
+  return [...hidden.filter((h) => !h.helper), ...hidden.filter((h) => h.helper)];
+}
+
+// The status of a hidden terminal. A helper is never "done": it reports to its parent, as in the
+// lists of the app.
+export function hiddenStatus({ term, helper }) {
+  if (term.status === "error") return "blocked";
+  return helper && term.status === "done" ? "idle" : term.status ?? null;
+}
+
+// The most urgent status of a list, or null.
+export const worst = (list) => ["blocked", "done", "marked", "working", "idle"].find((st) => list.includes(st)) ?? null;
+
+// The name of a terminal: the one that was given to it, the title of an agent, else its program.
+export function terminalName(term) {
+  const program = term.program?.name || term.address;
+  return term.name || (term.program?.agent && cleanTitle(term.title)) || term.template || program;
+}
+
+// What tells it from the others: its folder, its machine, the terminal that started it.
+export function terminalDetail({ term, helper }) {
+  const cwd = term.foreground?.cwd ?? term.cwd;
+  return [shellLabel(cwd ? { cwd } : null), machineOf(term.address), helper && `helper of ${terminalName(helper)}`].filter(Boolean).join(" · ");
+}
+
+// The labels that give a terminal a space. `space`: an id of the app on the machine of the terminal,
+// or null for a new space with the id `fresh`; `shown`: the shown space, a new one goes to its group. The
+// labels hold ids without the machine. An old tab is dropped: the app makes a new one.
+// null: the space is on another machine, a terminal can not go there.
+export function spaceLabels(term, space, fresh, shown) {
+  const machine = machineOf(term.address);
+  if (space && machineOf(space) !== machine) return null;
+  const from = !space && !term.labels?.["wt.from"] && shown && machineOf(shown) === machine ? [`wt.from=${bare(shown)}`] : [];
+  return [`herdr.space=${space ? bare(space) : fresh}`, "herdr.tab=", ...from];
+}
+
 // The neighbour of `current` in `list` (wraps); the first or the last one when `current` is not there.
 export function step(list, current, delta) {
   if (!list.length) return null;
