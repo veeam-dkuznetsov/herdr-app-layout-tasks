@@ -2,9 +2,9 @@
 // groups in step with the spaces of the app and answers the commands of the keys.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
-import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, firstTab, foldGroup, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
-import { REQUEST, gitOf, mutate, tabPlace, termOf } from "./place.js";
+import { agents, appHome, checking, closeOverlay, exec, hc, home, layout, machines, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, settings, shared, spaces, terminals, window } from "herdr";
+import { HOME, KEY, MARKS, STACK, allIds, attend, childTabs, empty, foldGroup, groupOf, heir, homeFolder, homeMachine, jump, keyOf, leadPane, look, machineOf, mainGroup, neighbourGroup, nextTab, place, placeNames, prune, read, readMarks, readStack, round, rowStatus, settleMarks, step, stops, tabLabel, toggleMark } from "./model.js";
+import { REQUEST, gitOf, mutate, showFirst, tabPlace, termOf } from "./place.js";
 import { MENU, openMenu } from "./menu.js";
 import { FILE, columnSettings, parseSettings } from "./settings-core.js";
 
@@ -30,13 +30,6 @@ const findNode = (node, id) => {
   return null;
 };
 
-// Shows a space at its first tab: the row of the space stands for that tab.
-const showFirst = (space) => {
-  run("space.select", { id: space.id });
-  const first = firstTab(space);
-  if (first && !first.active) run("tab.select", { id: first.id });
-};
-
 export class Column {
   constructor(cx, options = {}) {
     this.options = options; // the props of the block; the settings file is laid over them
@@ -48,6 +41,7 @@ export class Column {
     this.asked = new Set(); // spaces whose read runs now
     this.live = {}; // space -> the folder and the branch of its terminal as the app gave them at the last look
     this.status = {}; // space -> its status at the last look
+    this.asks = {}; // agent (its terminal) -> its status at the last look
     this.tabs = {}; // tab -> { live, at, asked, place }: what was read about its lead pane
     this.tabNames = {}; // tab -> the text of its row, for the tabs after the first one
     this.marks = {}; // the manual marks at the last render
@@ -165,9 +159,11 @@ export class Column {
     if (!checking() && Date.now() - this.fileAt >= SETTINGS_EVERY) this.readSettings(cx);
     const now = Date.now();
     const sp = spaces();
-    const active = sp.find((s) => s.active)?.id ?? null;
-    // The stack of the spaces that asked for the eyes, before the statuses of the last look go.
-    const stack = attend(readStack(shared(STACK)), this.status, Object.fromEntries(sp.map((s) => [s.id, s.status])), active);
+    // The stack of the agents that asked for the eyes.
+    const agentList = agents();
+    const asks = Object.fromEntries(agentList.map((a) => [a.address, a.status]));
+    const stack = attend(readStack(shared(STACK)), this.asks, asks, agentList.find((a) => a.focused)?.address ?? null);
+    this.asks = asks;
     if (stack) setShared(STACK, stack);
     for (const id of Object.keys(this.status)) if (!sp.some((s) => s.id === id)) delete this.status[id];
     const terms = terminals();
@@ -328,14 +324,17 @@ export class Column {
       const next = active ? toggleMark(readMarks(shared(MARKS)), active, this.status[active], Date.now()) : null;
       if (next) setShared(MARKS, next);
     } else if (name === "attention") {
-      // The newest space whose agent asked for the eyes and that was not shown since; when there
-      // is none, the space "home".
+      // The newest agent that asked for the eyes and was not shown since: its space, its tab and
+      // its pane. When there is none, the space "home".
       const stack = readStack(shared(STACK));
-      const id = jump(stack, shared(HOME), active, present);
-      if (!id) return;
-      if (stack.includes(id)) setShared(STACK, stack.filter((x) => x !== id));
-      this.jumped = id;
-      run("space.select", { id });
+      const to = jump(stack, agents(), shared(HOME), active, present);
+      if (!to) return;
+      const id = to.agent?.space ?? to.space;
+      if (id !== active) this.jumped = id;
+      if (to.agent) {
+        setShared(STACK, stack.filter((x) => x !== to.agent.address));
+        run("agent.focus", { terminal: to.agent.address });
+      } else run("space.select", { id });
     } else if (name === "back") {
       // The space that was shown before this one, whoever chose it. The space that the key
       // leaves becomes "home", so its row gets the ring and the key again comes back.
@@ -357,7 +356,10 @@ export class Column {
     const zoom = Number(settings().zoom) || 1;
     const at = click?.position ? { x: click.position.x, y: click.position.y } : click === null ? { x: (width + 8) * zoom, y: 48 * zoom } : undefined;
     const place = options.menu === "space" ? this.git[options.space] : null;
-    openMenu({ ...options, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);
+    // The menu can not read the places: it gets the names of the spaces of the group.
+    const ids = options.menu === "space" ? groupOf(read(shared(KEY)) ?? empty(), options.space)?.spaces ?? [] : [];
+    const names = placeNames(spaces().filter((s) => ids.includes(s.id)), this.git);
+    openMenu({ ...options, names, ...(place?.worktree ? { lazygit: true } : {}), ...(place?.cwd ? { yazi: true } : {}) }, at);
   }
 
   // "repository/branch": the repository in the color of the row, the branch dim.

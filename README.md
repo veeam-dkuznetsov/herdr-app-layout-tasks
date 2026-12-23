@@ -106,7 +106,7 @@ To go back: delete the links, and move the `.bak` files back.
 | `ctrl-tab`, `ctrl-shift-tab` | `tasks.next_tab`, `tasks.prev_tab` | The next and the previous tab of the shown space. They stop at the last and at the first tab |
 | `f10` | `tasks.mark` | Put the mark "needs attention" on the shown space, or take it off |
 | `f11` | `tasks.back` | Go to the space that was shown before this one |
-| `f12` | `tasks.attention` | Go to the newest space whose agent asked for you (blocked or done) and that you have not shown since. If there is none, go to the space "home" |
+| `f12` | `tasks.attention` | Go to the newest agent that asked for you (blocked or done) and that you have not shown since: to its space, its tab and its pane. If there is none, go to the space "home" |
 | `ctrl-b` | `tasks.menu` | The menu of the shown space. The key again closes it |
 | `cmd-shift-n` | `tasks.new_home` | A new space in your home folder, on the machine of the shown space (this computer, or the machine of an ssh space) |
 | - | `tasks.next_task`, `tasks.prev_task` | The next and the previous group. No key is set |
@@ -138,7 +138,7 @@ letter is the key alone. An upper case letter is the key with Shift. Moves keep 
 | Key | Item |
 |-----|------|
 | `m` | The mark "needs attention" |
-| `1` - `9` | A tab of the space |
+| `1` - `9` | Go to a space of the same group, at its first tab. The number is its place in the group |
 | `u`, `d` | Move the space up or down in its group |
 | `s` | Send the space to another group. The key of a group is its number, and `n` is a new group |
 | `g` | lazygit over the terminal (only in a work tree) |

@@ -4,9 +4,9 @@
 // so it can be repeated.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, openOverlay, props, run, setShared, shared, spaces } from "herdr";
+import { closeOverlay, openOverlay, props, setShared, shared, spaces } from "herdr";
 import { BUSY, MAIN, MARKS, deleteGroup, foldGroup, groupOf, moveGroup, moveSpace, readMarks, sendTo, toggleMark } from "./model.js";
-import { REQUEST, data, mutate } from "./place.js";
+import { REQUEST, data, mutate, showFirst } from "./place.js";
 
 const ROW = 28, TITLE = 24, LINE = 9, PAD = 5, WIDTH = 240;
 export const MENU = "tasks.menu"; // shared: the overlay id of the open menu, for the key that closes it
@@ -67,7 +67,9 @@ export function menuItems(options) {
       { label: "New group…", key: "n", close: true, action: () => openDialog("new", { space: id }) },
     ];
   }
-  const tabs = space.tabs ?? [];
+  // The spaces of the group in the order of the column: the first nine, each has a digit.
+  const byId = new Map(spaces().map((s) => [s.id, s]));
+  const here = (group?.spaces ?? []).filter((x) => byId.has(x)).slice(0, 9).map((x) => byId.get(x));
   // The manual mark "needs attention": not offered while the agent itself works or asks.
   const marks = readMarks(shared(MARKS));
   const markable = Boolean(marks[id]) || !BUSY.includes(space.status);
@@ -76,9 +78,8 @@ export function menuItems(options) {
       const next = toggleMark(readMarks(shared(MARKS)), id, space.status, Date.now());
       if (next) setShared(MARKS, next);
     } }] : []),
-    ...(tabs.length > 1 ? [{ line: true }, { title: `${tabs.length} tabs` }, ...tabs.map((tab, i) => ({
-      label: `Tab ${tab.name}${tab.active ? " (shown)" : ""}${tab.status ? ` · ${tab.status}` : ""}`, key: i < 9 ? String(i + 1) : undefined, close: true,
-      action: () => { run("space.select", { id }); run("tab.select", { id: tab.id }); },
+    ...(here.length > 1 ? [...(markable ? [{ line: true }] : []), { title: "Go to" }, ...here.map((s, i) => ({
+      label: `${options.names?.[s.id] ?? s.name}${s.active ? " (shown)" : ""}`, key: String(i + 1), close: true, action: () => showFirst(s),
     }))] : []),
     { line: true },
     { label: "Space up", key: "u", action: () => mutate((x) => moveSpace(x, id, -1, present())) },

@@ -130,14 +130,24 @@ console.log("model: all checks passed");
   assert.deepEqual(m.attend(["a", "b"], { a: "done", b: "done" }, { a: "working", b: "done" }, "x"), ["b"]);
   assert.deepEqual(m.attend(["a", "b"], { a: "done", b: "done" }, { b: "done" }, "x"), ["b"]);
   assert.equal(m.attend(["a"], { a: "done" }, { a: "done" }, "x"), null);
-  // the jump: the newest of the stack that is on the screen, else home, never the shown space
-  assert.equal(m.jump(["a", "b"], "h", "x", P("a", "b", "h")), "b");
-  assert.equal(m.jump(["a", "b"], "h", "b", P("a", "b", "h")), "a");
-  assert.equal(m.jump(["a", "b"], "h", "x", P("a", "h")), "a");
-  assert.equal(m.jump([], "h", "x", P("h")), "h");
-  assert.equal(m.jump([], "h", "h", P("h")), null);
-  assert.equal(m.jump([], "h", "x", P()), null);
-  assert.equal(m.jump([], null, "x", P("a")), null);
+  // the jump: the newest agent of the stack that is there and has no focus, else the space home
+  const A = (...ids) => ids.map((address) => ({ address, space: `s-${address}`, focused: false }));
+  const to = (...a) => { const r = m.jump(...a); return r && (r.agent?.address ?? `space ${r.space}`); };
+  assert.equal(to(["a", "b"], A("a", "b"), "h", "x", P("h")), "b");
+  assert.equal(to(["a", "b"], A("a"), "h", "x", P("h")), "a");
+  assert.equal(to(["a", "b"], [...A("a"), { address: "b", focused: true }], "h", "x", P("h")), "a");
+  // an agent in another tab of the shown space
+  assert.equal(to(["a"], A("a"), "h", "s-a", P("s-a", "h")), "a");
+  assert.equal(to([], A("a"), "h", "x", P("h")), "space h");
+  assert.equal(to([], A("a"), "h", "h", P("h")), null);
+  assert.equal(to([], [], "h", "x", P()), null);
+  assert.equal(to([], [], null, "x", P("a")), null);
+  // the names of the menu
+  const git = { 1: { repo: "r", branch: "a" }, 2: { repo: "r", branch: "b" }, 3: { cwd: "/x" } };
+  const L = (...ids) => ids.map((id) => ({ id, name: `n${id}` }));
+  assert.deepEqual(m.placeNames(L("1", "2"), git), { 1: "a", 2: "b" });
+  assert.deepEqual(m.placeNames(L("1", "3"), git), { 1: "r/a", 3: "n3" });
+  assert.deepEqual(m.placeNames(L("1"), git), { 1: "r/a" });
   console.log("model: attention passed");
 }
 

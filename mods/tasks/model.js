@@ -190,8 +190,8 @@ export function settleMarks(marks, statuses, known) {
   return Object.fromEntries(keep.map((id) => [id, marks[id]]));
 }
 
-// The stack of the spaces whose agent asked for the eyes and that were not shown since: the shared
-// value [space id, ...], the newest one last. The key of the jump takes the newest one.
+// The stack of the agents that asked for the eyes and that were not shown since: the shared value
+// [terminal address, ...], the newest one last. The key of the jump takes the newest one.
 export const STACK = "tasks.stack";
 // The space that the user chose last in another way than the key of the jump: the shared value
 // is its id. The key goes there when the stack is empty.
@@ -200,11 +200,11 @@ export const HOME = "tasks.home";
 export const ASKS = ["blocked", "done"];
 export const readStack = (value) => (Array.isArray(value) ? value.filter((id) => typeof id === "string") : []);
 
-// The stack after a look at the statuses. `before` and `now`: { space id: status } at the last
-// look and at this one; `active`: the shown space. A space that starts to ask goes on top (not
-// the shown one, and not a space that the last look did not know: after a start of the mod its
-// earlier status is not known). A space leaves the stack when it is shown, when its agent no
-// longer asks, and when it is gone. null: nothing changes.
+// The stack after a look at the statuses. `before` and `now`: { address: status } at the last look
+// and at this one; `active`: the agent that has the focus. An agent that starts to ask goes on top
+// (not the one with the focus, and not one that the last look did not know: after a start of the
+// mod its earlier status is not known). An agent leaves the stack when it gets the focus, when it
+// no longer asks, and when it is gone. null: nothing changes.
 export function attend(stack, before, now, active) {
   let next = stack.filter((id) => id !== active && ASKS.includes(now[id]));
   for (const id of Object.keys(now)) {
@@ -214,12 +214,25 @@ export function attend(stack, before, now, active) {
   return next.length === stack.length && next.every((id, i) => id === stack[i]) ? null : next;
 }
 
-// Where the key of the jump goes: the newest space of the stack that is on the screen and is not
-// the shown one, else the space `home` when it is on the screen and is not the shown one, else null.
-export function jump(stack, home, active, present) {
-  const top = [...stack].reverse().find((id) => id !== active && present.has(id));
-  if (top) return top;
-  return home && home !== active && present.has(home) ? home : null;
+// Where the key of the jump goes: { agent } - the newest one of the stack that does not have the
+// focus, else { space } - `home` when it is there and is not the shown space, else null.
+// `agents`: agents() of the app; `active`: the shown space; `present`: the ids of the spaces.
+export function jump(stack, agents, home, active, present) {
+  for (const address of [...stack].reverse()) {
+    const agent = agents.find((a) => a.address === address);
+    if (agent && !agent.focused) return { agent };
+  }
+  return home && home !== active && present.has(home) ? { space: home } : null;
+}
+
+// The names of spaces for the menu: "repository/branch", only the branch when all of them are in
+// one repository (the menu is narrow), the name of the space when its place is not a repository.
+export function placeNames(list, git) {
+  const repos = new Set(list.map((s) => git[s.id]?.repo ?? null));
+  return Object.fromEntries(list.map((s) => {
+    const g = git[s.id];
+    return [s.id, !g?.repo ? s.name : repos.size === 1 && list.length > 1 ? g.branch : `${g.repo}/${g.branch}`];
+  }));
 }
 
 // The machine for a new space in a home folder. `local`: always this computer (null). Else the

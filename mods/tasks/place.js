@@ -1,5 +1,5 @@
 // Where the work of a space is, and the data calls that every part of the mod shares.
-import { exec, hc, setShared, shared, terminals } from "herdr";
+import { exec, hc, run, setShared, shared, terminals } from "herdr";
 import { KEY, bare, empty, firstTab, machineOf, read, sshTarget } from "./model.js";
 
 // The first terminal of a space, from its first tab when that has one: the row of the space stands
@@ -78,6 +78,13 @@ export async function tabPlace(pane, on) {
   }
   return pane.program?.shell && pane.cwd ? gitAt(pane.cwd, on) : null;
 }
+
+// Shows a space at its first tab: the row of the space stands for that tab.
+export const showFirst = (space) => {
+  run("space.select", { id: space.id });
+  const first = firstTab(space);
+  if (first && !first.active) run("tab.select", { id: first.id });
+};
 
 // shared: a request of an overlay to the column, which outlives it: { kind, space, at }.
 // A program started by a menu would stop when the menu closes.
